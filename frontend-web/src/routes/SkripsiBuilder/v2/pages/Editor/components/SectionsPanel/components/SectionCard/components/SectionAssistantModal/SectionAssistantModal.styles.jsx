@@ -180,3 +180,58 @@ export const DraftPreview = styled.div`
   ul, ol { margin: 0 0 0.5rem; padding-left: 1.25rem; }
   li { margin-bottom: 0.2rem; }
 `
+
+// The draft's sources, numbered the way the report numbers them. The tutor's
+// point was that a claim is only checkable when the marker next to it can be
+// traced, so [1] in the paragraph above and [1] in this list are the same row
+// in Referensi — the server numbered both.
+export const SourceList = styled.ol`
+  margin: 0.75rem 0 0;
+  padding: 0.6rem 0.8rem;
+  list-style: none;
+  border: 1px solid var(--color-gray-200);
+  border-radius: 8px;
+  background: var(--color-gray-50);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+`
+
+export const SourceListTitle = styled.div`
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-gray-500);
+  margin-bottom: 0.15rem;
+`
+
+export const SourceItem = styled.li`
+  font-size: 0.78rem;
+  line-height: 1.5;
+  display: flex;
+  gap: 0.4rem;
+
+  a {
+    color: var(--color-brand-blue);
+    text-decoration: none;
+    word-break: break-word;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+`
+
+export const SourceNumber = styled.span`
+  flex-shrink: 0;
+  font-weight: 600;
+  color: var(--color-gray-700);
+`
+
+export const SourceNote = styled.p`
+  margin: 0.5rem 0 0;
+  font-size: 0.72rem;
+  line-height: 1.5;
+  color: var(--color-gray-500);
+`

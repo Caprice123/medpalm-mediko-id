@@ -7,6 +7,7 @@ import { CreateDiagramService } from '#services/skripsi/createDiagramService'
 import { ValidationError } from '#errors/validationError'
 import { GenerateSkripsiDiagramImageV2Service } from '#services/skripsi/v2/generateSkripsiDiagramImageV2Service'
 import { GetSkripsiDiagramImagesV2Service } from '#services/skripsi/v2/getSkripsiDiagramImagesV2Service'
+import { RerenderSkripsiDiagramV2Service } from '#services/skripsi/v2/rerenderSkripsiDiagramV2Service'
 import { SkripsiDiagramImageV2Serializer } from '#serializers/api/v2/skripsiDiagramImageSerializer'
 
 // Diagram business logic is unchanged between V1 and V2 — the same services
@@ -103,6 +104,18 @@ class SkripsiDiagramsV2Controller {
     })
 
     return res.status(201).json({ data: SkripsiDiagramImageV2Serializer.serializeOne(diagram) })
+  }
+
+  // The student edited the diagram's code and wants it drawn again. In place:
+  // this is a correction to one diagram, not a new one.
+  async rerenderImage(req, res) {
+    const diagram = await RerenderSkripsiDiagramV2Service.call({
+      diagramId: req.params.diagramId,
+      userId: req.user.id,
+      code: req.body.code,
+    })
+
+    return res.status(200).json({ data: SkripsiDiagramImageV2Serializer.serializeOne(diagram) })
   }
 
   // Everything generated for this tab so far, newest first.

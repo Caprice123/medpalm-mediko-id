@@ -134,6 +134,10 @@ export class SendMessageV2Service extends BaseService {
         ? await NormalChatV2Service.call({
           tabId,
           setId: tab.set_id,
+          // The settings tables address a set by its uniqueId, the content
+          // tables by its numeric id; both are needed downstream.
+          setUniqueId: tab.skripsi_set.unique_id,
+          userId,
           message: trimmed,
           context: normalizeContextSelection(context || {}),
         })
@@ -146,7 +150,15 @@ export class SendMessageV2Service extends BaseService {
 
       if (onStream && result.stream) {
         if (result.provider === 'perplexity') {
-          return await SendMessageService.handlePerplexityStreamingResponse({ ...shared, stream: result.stream })
+          return await SendMessageService.handlePerplexityStreamingResponse({
+            ...shared,
+            stream: result.stream,
+            // The AI Chat tab answers conversationally. Perplexity cites when
+            // it searched and does not when it did not — a follow-up like
+            // "ringkas lagi" needs no source, and discarding that answer for
+            // having none is the Searcher's rule, not this tab's.
+            requireCitations: answerMode !== 'normal',
+          })
         }
 
         // Gemini is the fallback, not a matched case, and this is a behaviour

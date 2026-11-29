@@ -58,6 +58,10 @@ export const useSectionAssistantModal = ({
 
   const [instruction, setInstruction] = useState('')
   const [result, setResult] = useState('')
+  // The sources the draft was written from, already numbered against this
+  // report's reference list by the server. Shown under the draft so a student
+  // can see which source a [1] in the paragraph actually is.
+  const [sources, setSources] = useState([])
   const [context, setContext] = useState(DEFAULT_CONTEXT)
   const [selectedSectionIds, setSelectedSectionIds] = useState([])
   // 'changes' marks what the model altered; 'clean' is the revision as it
@@ -73,6 +77,7 @@ export const useSectionAssistantModal = ({
 
     setInstruction('')
     setResult('')
+    setSources([])
     setContext(DEFAULT_CONTEXT)
     setSelectedSectionIds([sectionId])
     setRevisionView('changes')
@@ -111,7 +116,10 @@ export const useSectionAssistantModal = ({
       },
     }))
 
-    if (response?.result) setResult(response.result)
+    if (response?.result) {
+      setResult(response.result)
+      setSources(response.sources || [])
+    }
   }
 
   // What the model actually altered. Two paragraphs of similar prose read as
@@ -142,9 +150,13 @@ export const useSectionAssistantModal = ({
     selectedSectionIds,
     toggleSection,
     result,
+    sources,
     revisionView,
     setRevisionView,
-    discardResult: () => setResult(''),
+    discardResult: () => {
+      setResult('')
+      setSources([])
+    },
     isGenerating,
     canGenerate: Boolean(instruction.trim()),
     handleGenerate,

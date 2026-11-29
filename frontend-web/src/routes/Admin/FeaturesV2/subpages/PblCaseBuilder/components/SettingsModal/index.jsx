@@ -4,15 +4,29 @@ import TextInput from '@components/common/TextInput'
 import NumberInput from '@components/common/NumberInput'
 import Textarea from '@components/common/Textarea'
 import Dropdown from '@components/common/Dropdown'
-import { aiModelsGrouped, getModelLabel, imageModelsGrouped, getImageModelLabel } from '@config/aiModels'
+import { aiModelsGrouped, getModelLabel } from '@config/aiModels'
 import { usePblSettings } from './hooks/usePblSettings'
 import {
   FormGroup, Label, HintText, SectionDivider, TwoUp, ToggleSwitch, ToggleSlider,
 } from './SettingsModal.styles'
 
-// The text editor runs on Gemini, so a Perplexity search model is not an
-// option here even though the shared catalogue lists both.
+// Rewriting text the student already wrote needs no search, so that setting
+// stays on Gemini.
 const TEXT_MODEL_OPTIONS = aiModelsGrouped.filter(group => group.label === 'GEMINI')
+
+// Answering in the chat and drafting a new section both have to come back with
+// references, which is what a Perplexity model does and a Gemini one cannot.
+// Gemini is still listed: it answers, just without sources.
+const SOURCED_MODEL_OPTIONS = aiModelsGrouped
+
+// Blank is "no limit" — the value Perplexity reads as "do not send the filter".
+const RECENCY_OPTIONS = [
+  { value: '', label: 'Tanpa batas waktu' },
+  { value: 'day', label: '24 jam terakhir' },
+  { value: 'week', label: 'Seminggu terakhir' },
+  { value: 'month', label: 'Sebulan terakhir' },
+  { value: 'year', label: 'Setahun terakhir' },
+]
 
 const ACCESS_TYPE_OPTIONS = [
   { value: 'free', label: 'Gratis' },
@@ -103,7 +117,7 @@ const PblSettingsModal = ({ isOpen, onClose }) => {
         <FormGroup>
           <Dropdown
             label="Model"
-            options={TEXT_MODEL_OPTIONS}
+            options={SOURCED_MODEL_OPTIONS}
             value={{
               value: form.values.pbl_ai_chat_model,
               label: getModelLabel(form.values.pbl_ai_chat_model),
@@ -111,7 +125,39 @@ const PblSettingsModal = ({ isOpen, onClose }) => {
             onChange={option => form.setFieldValue('pbl_ai_chat_model', option?.value)}
             isClearable={false}
           />
-          <HintText>Pilih model Gemini — tab ini percakapan biasa, bukan pencarian.</HintText>
+          <HintText>
+            Model Sonar (Perplexity) mencari sambil menjawab, jadi jawabannya
+            membawa referensi. Model Gemini tetap bisa dipakai, tapi jawabannya
+            tanpa sumber.
+          </HintText>
+        </FormGroup>
+
+        <FormGroup>
+          <Dropdown
+            label="Batas Waktu Pencarian"
+            options={RECENCY_OPTIONS}
+            value={RECENCY_OPTIONS.find(o => o.value === form.values.pbl_ai_chat_recency) || RECENCY_OPTIONS[0]}
+            onChange={option => form.setFieldValue('pbl_ai_chat_recency', option?.value ?? '')}
+            isClearable={false}
+          />
+          <HintText>
+            Biarkan &quot;Tanpa batas&quot; untuk PBL — guideline yang dikutip laporan
+            biasanya terbitan lama, dan batas waktu akan menyembunyikannya.
+          </HintText>
+        </FormGroup>
+
+        <FormGroup>
+          <Textarea
+            label="Domain yang Boleh Dicari"
+            value={form.values.pbl_ai_chat_domains}
+            onChange={field('pbl_ai_chat_domains')}
+            rows={3}
+            placeholder="pubmed.ncbi.nlm.nih.gov, who.int, kemkes.go.id"
+          />
+          <HintText>
+            Pisahkan dengan koma atau baris baru. Kosongkan untuk mencari seluruh web.
+            Tulis nama host saja tanpa https:// dan tanpa www.
+          </HintText>
         </FormGroup>
 
         <FormGroup>
@@ -163,6 +209,24 @@ const PblSettingsModal = ({ isOpen, onClose }) => {
             isClearable={false}
           />
           <HintText>Pilih model Gemini — penyuntingan teks tidak memakai model pencarian.</HintText>
+        </FormGroup>
+
+        <FormGroup>
+          <Dropdown
+            label="Model — Menulis Draf"
+            options={SOURCED_MODEL_OPTIONS}
+            value={{
+              value: form.values.pbl_ai_draft_model,
+              label: getModelLabel(form.values.pbl_ai_draft_model),
+            }}
+            onChange={option => form.setFieldValue('pbl_ai_draft_model', option?.value)}
+            isClearable={false}
+          />
+          <HintText>
+            Dipakai saat &quot;Tulis bagian dengan AI&quot;. Model Sonar mencari sambil
+            menulis, jadi drafnya langsung bertanda [1], [2] dan sumbernya tersimpan
+            ke Referensi laporan.
+          </HintText>
         </FormGroup>
 
         <FormGroup>
@@ -238,7 +302,7 @@ const PblSettingsModal = ({ isOpen, onClose }) => {
 
       <SectionDivider>
         <h4>Diagram Builder</h4>
-        <p>Diagram digambar sebagai gambar oleh model Gemini.</p>
+        <p>Diagram digambar oleh Eraser, dan mahasiswa masih bisa menyunting kodenya.</p>
 
         <FormGroup>
           <Label htmlFor="pbl-diagram-enabled">Aktif</Label>
@@ -250,31 +314,19 @@ const PblSettingsModal = ({ isOpen, onClose }) => {
         </FormGroup>
 
         <FormGroup>
-          <Dropdown
-            label="Model Gambar"
-            options={imageModelsGrouped}
-            value={{
-              value: form.values.pbl_diagram_image_model,
-              label: getImageModelLabel(form.values.pbl_diagram_image_model),
-            }}
-            onChange={option => form.setFieldValue('pbl_diagram_image_model', option?.value)}
-            isClearable={false}
-          />
-          <HintText>Hanya model Gemini yang bisa menghasilkan gambar.</HintText>
-        </FormGroup>
-
-        <FormGroup>
           <Textarea
-            label="Brief Gambar"
+            label="Brief Diagram"
             value={form.values.pbl_diagram_prompt}
             onChange={field('pbl_diagram_prompt')}
             rows={12}
-            placeholder="Ketentuan gambar untuk model"
+            placeholder="Ketentuan diagram untuk Eraser"
           />
           <HintText>
-            Model gambar hanya menerima satu prompt, jadi ini brief-nya secara utuh.
+            Eraser hanya menerima satu prompt, jadi ini brief-nya secara utuh.
             Tulis <code>{'{{deskripsi}}'}</code> di tempat permintaan mahasiswa
             disisipkan — tanpa penanda itu, permintaannya ditambahkan di akhir.
+            Modelnya tidak diatur di sini: Eraser yang memilih, dan API key-nya
+            diatur lewat <code>ERASER_API_KEY</code> di server.
           </HintText>
         </FormGroup>
 

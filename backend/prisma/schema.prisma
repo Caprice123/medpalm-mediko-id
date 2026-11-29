@@ -1749,6 +1749,13 @@ model skripsi_set_settings {
   set_id                Int      @unique
   selected_domains      Json     @default("[]")
   domain_filter_enabled Boolean  @default(true)
+  // The AI Chat tab's own search settings, set by the student rather than by
+  // an admin. Kept apart from the fields above, which belong to V1's research
+  // mode: a report can want the chat searching the whole web while its
+  // research mode stays pinned to a trusted list.
+  // Null/empty means "not set" and the admin constant is used instead.
+  chat_recency          String?
+  chat_domains          Json     @default("[]")
   selected_journals     Json     @default("[]") // Array of journal name strings for tutor users
   latest_years          Int?
   year_from             Int?

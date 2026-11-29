@@ -280,6 +280,37 @@ export const runSkripsiSearch = (payload) => async (dispatch) => {
 
 export const clearSkripsiSearch = () => (dispatch) => dispatch(actions.clearSearchResult())
 
+// ============= Chat settings =============
+
+// What this report's AI Chat searches: how far back and which domains. The
+// server resolves the admin defaults in, so what comes back is always the
+// effective setting.
+export const fetchChatSettings = (uniqueId) => async (dispatch) => {
+  try {
+    dispatch(actions.setLoading({ key: 'isFetchingChatSettings', value: true }))
+
+    const response = await getWithToken(`${chatBase}/sets/${uniqueId}/settings`)
+    dispatch(actions.setChatSettings(response.data.data))
+
+    return response.data.data
+  } finally {
+    dispatch(actions.setLoading({ key: 'isFetchingChatSettings', value: false }))
+  }
+}
+
+export const updateChatSettings = (uniqueId, { recency, domains }) => async (dispatch) => {
+  try {
+    dispatch(actions.setLoading({ key: 'isSavingChatSettings', value: true }))
+
+    const response = await putWithToken(`${chatBase}/sets/${uniqueId}/settings`, { recency, domains })
+    dispatch(actions.setChatSettings(response.data.data))
+
+    return response.data.data
+  } finally {
+    dispatch(actions.setLoading({ key: 'isSavingChatSettings', value: false }))
+  }
+}
+
 // ============= Citations =============
 
 // Every source kept for this report, numbered against the style it last
@@ -525,7 +556,7 @@ export const reorderSetSections = (uniqueId, sectionIds) => async (dispatch, get
 // The result is returned to the caller rather than stored: nothing is written
 // until the student accepts it, and then it is written as an ordinary content
 // edit and picked up by the section's own autosave.
-export const requestSectionAssist = (sectionId, { mode, selectedText = '', instruction = '', context }) => async (dispatch) => {
+export const requestSectionAssist = (sectionId, { mode, selectedText = '', instruction = '', context }) => async (dispatch, getState) => {
   try {
     dispatch(actions.setLoading({ key: 'isAssistingSection', value: true }))
 
@@ -536,7 +567,18 @@ export const requestSectionAssist = (sectionId, { mode, selectedText = '', instr
       context,
     })
 
-    return response.data.data
+    const result = response.data.data
+
+    // A draft is written with sources, and the server has already kept them in
+    // the report's reference list so the [n] it numbered against is the [n] the
+    // daftar pustaka will print. Re-reading is what stops the Referensi panel
+    // from showing a list the draft is already ahead of.
+    const uniqueId = getState().skripsiV2.currentSet?.uniqueId
+    if (uniqueId && result?.sources?.length > 0) {
+      await dispatch(fetchSetCitations(uniqueId))
+    }
+
+    return result
   } finally {
     dispatch(actions.setLoading({ key: 'isAssistingSection', value: false }))
   }
@@ -861,6 +903,22 @@ export const generateDiagramImage = (tabId, description) => async (dispatch) => 
     return response.data.data
   } finally {
     dispatch(actions.setLoading({ key: 'isGeneratingDiagram', value: false }))
+  }
+}
+
+// The student edited the diagram's code. Eraser draws it again and the card is
+// replaced in place — the picture and the code box must never disagree, which
+// is why the server's version of the code is what comes back.
+export const rerenderDiagramImage = (tabId, diagramId, code) => async (dispatch) => {
+  try {
+    dispatch(actions.setLoading({ key: 'isRerenderingDiagram', value: true }))
+
+    const response = await putWithToken(`${diagramBase}/images/${diagramId}`, { code })
+    dispatch(actions.replaceDiagram({ tabId, diagram: response.data.data }))
+
+    return response.data.data
+  } finally {
+    dispatch(actions.setLoading({ key: 'isRerenderingDiagram', value: false }))
   }
 }
 

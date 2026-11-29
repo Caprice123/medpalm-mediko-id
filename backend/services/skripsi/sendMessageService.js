@@ -172,7 +172,14 @@ export class SendMessageService extends BaseService {
   /**
    * Handle streaming response from Perplexity (Research mode)
    */
-  static async handlePerplexityStreamingResponse({ tabId, setId, userId, userMessageContent, modeType, stream, messageCost, requiresCredits, onStream, onComplete, onError, checkClientConnected, streamAbortSignal }) {
+  // `requireCitations` defaults to true because this handler was written for
+  // the Searcher, where an answer with no source is worthless and the domain
+  // filter is the reason there is none. The plain AI Chat tab now streams
+  // through here too, and for it the rule is wrong: "jelaskan lagi lebih
+  // sederhana" or "terima kasih" are answered without any search, and throwing
+  // that answer away would show the student an error about a trusted-domain
+  // filter their tab does not even have.
+  static async handlePerplexityStreamingResponse({ tabId, setId, userId, userMessageContent, modeType, stream, messageCost, requiresCredits, onStream, onComplete, onError, checkClientConnected, streamAbortSignal, requireCitations = true }) {
     let fullResponseFromAI = ''
     let sentContentToClient = ''
     let streamAborted = false
@@ -300,7 +307,7 @@ export class SendMessageService extends BaseService {
           // First content chunk — check citations before proceeding
           if (!firstContentChunkReceived) {
             firstContentChunkReceived = true
-            if (citations.length === 0) {
+            if (requireCitations && citations.length === 0) {
               console.log('⚠️  No citations before first content chunk — aborting and using fallback message')
               fullResponseFromAI = NO_CITATIONS_FALLBACK
               accumulatedChunk = NO_CITATIONS_FALLBACK
@@ -419,28 +426,45 @@ export class SendMessageService extends BaseService {
       // Message stays in 'streaming' status until frontend calls /finalize
       console.log('⏸️  Not saving to DB - waiting for frontend to finalize')
 
-      // Save sources/citations if any (send all citations, no filtering)
-      const sources = []
+      // Only the sources the answer actually cited are kept, and the markers
+      // are renumbered to match.
+      //
+      // Perplexity hands back everything it looked at — ten results for an
+      // answer that cites four, the rest being whatever else ranked, including
+      // Scribd uploads and other students' BAB II. Saving all ten gave a list
+      // where [1] [3] [8] in the text sat next to entries 1 through 10, so a
+      // reader had to count to find the one a claim came from, and half the
+      // list supported nothing.
+      //
+      // The helper is the research handler's, unchanged and already in use on
+      // that path; `content_replace` is likewise an event the client already
+      // knows how to apply.
+      let sources = []
+      let contentAfterRenumber = contentToSave
+
       if (citations.length > 0) {
-        // Remove duplicates based on URL
         const uniqueCitations = Array.from(
           new Map(citations.map(c => [c.url, c])).values()
         )
 
-        // Create source objects with citation numbers
-        console.log(citations)
-        const allSources = uniqueCitations.map((citation, index) => ({
-          sourceType: 'web_search',
-          title: citation.title || citation.url.substring(0, 200),
-          content: citation.url.substring(0, 500),
-          url: citation.url,
-          score: 1.0 - (index * 0.1)
-        }))
+        const { filteredSources, renumberedContent } = SkripsiResearchV2Handler.filterAndRenumberSources(
+          contentToSave,
+          uniqueCitations.map(citation => ({
+            sourceType: 'web_search',
+            title: citation.title || citation.url.substring(0, 200),
+            content: citation.url.substring(0, 500),
+            url: citation.url,
+          })),
+        )
 
-        // Save all sources to database (no filtering)
-        if (allSources.length > 0) {
+        contentAfterRenumber = renumberedContent
+
+        if (filteredSources.length > 0) {
+          // Scored by position so the panel keeps the order the markers run in.
+          sources = filteredSources.map((src, index) => ({ ...src, score: 1.0 - (index * 0.1) }))
+
           await prisma.skripsi_message_sources.createMany({
-            data: allSources.map(src => ({
+            data: sources.map(src => ({
               message_id: aiMessage.id,
               source_type: src.sourceType,
               title: src.title,
@@ -449,9 +473,17 @@ export class SendMessageService extends BaseService {
               score: src.score
             }))
           })
+        }
 
-          // Format all sources for response
-          sources.push(...allSources)
+        // The client finalises with its own buffer, so it has to be told the
+        // text changed or it would save the pre-renumber version.
+        if (renumberedContent !== contentToSave) {
+          try {
+            onStream({ type: 'content_replace', data: { content: renumberedContent } })
+          } catch {
+            // A client that has gone away cannot be corrected; the row it
+            // finalises is the one it already has.
+          }
         }
       }
 
@@ -486,7 +518,10 @@ export class SendMessageService extends BaseService {
           aiMessage: {
             id: aiMessage.id,
             senderType: aiMessage.sender_type,
-            content: aiMessage.content,
+            // The renumbered text, not the row — the row is still the empty
+            // placeholder until the client finalises, and the markers in it
+            // would otherwise be the model's original numbering.
+            content: contentAfterRenumber,
             modeType: modeType,
             createdAt: aiMessage.created_at.toISOString()
           },

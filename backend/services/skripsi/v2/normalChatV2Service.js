@@ -4,26 +4,28 @@ import { ValidationError } from '#errors/validationError'
 import { RouterUtils } from '#utils/aiUtils/routerUtils'
 import { GetConstantsService } from '#services/constant/getConstantsService'
 import { buildReportContext } from '#services/skripsi/v2/skripsiReportContextV2'
+import { GetSkripsiChatSettingsV2Service } from '#services/skripsi/v2/chatSettingsV2Service'
 
 // The AI Chat tab's answer, in normal mode: the configured prompt, its own
 // model, the recent turns of this tab, and — this is the part V1 never had —
 // whatever the student attached from their own report.
 //
-// The model is read from `pbl_ai_chat_model` rather than the researcher key
-// this tab used to share. That key is the Searcher's, and on this site it held
-// `sonar-pro`: a plain chat was being answered by a search model, which cannot
-// stream in a shape the chat handler reads and whose answers the Searcher's
-// citation rules then discard.
+// The model is read from `pbl_ai_chat_model` and now defaults to Perplexity's
+// `sonar`. The tab used to answer from Gemini with no retrieval at all, which
+// is exactly the complaint it came back with: every answer was unsourced, and
+// a student cannot put an unsourced claim in a PBL report. Perplexity searches
+// as it answers, so the citations arrive with the stream and
+// `handlePerplexityStreamingResponse` persists them as the message's sources.
 //
 // The prompt itself lives in `pbl_ai_chat_prompt` and is used exactly as the
 // admin typed it. DEFAULT_PROMPT is only what a database that was never seeded
 // falls back to, so the tab still answers before anyone has opened the panel.
 //
-// Its last paragraph is load-bearing, not boilerplate: this tab has no
-// retrieval, so it never holds a reference list. Without being told that, a
-// model asked for sources invents them — and the frontend turns a `[1]` it
-// writes into a link to a source that does not exist. Worth keeping in
-// whatever an admin replaces it with.
+// Its last paragraph is load-bearing, not boilerplate: it is what makes the
+// model mark its claims with [n] in the order its own sources arrive, which is
+// what the frontend turns into the links under each answer. Worth keeping in
+// whatever an admin replaces it with — a Perplexity answer that writes no
+// markers still carries sources, but nothing in the text points at them.
 const DEFAULT_PROMPT = [
   'Kamu adalah asisten AI yang mendampingi mahasiswa kedokteran menyusun laporan PBL (Problem-Based Learning).',
   '',
@@ -39,9 +41,10 @@ const DEFAULT_PROMPT = [
   '- Jawab langsung dan runtut; pakai poin bila itu memudahkan pembaca',
   '- Jika mahasiswa melampirkan isi laporannya, jadikan itu rujukan utama, dan jangan mengarang isi bagian yang masih kosong',
   '- Katakan terus terang bila kamu tidak yakin, dan sebutkan apa yang perlu mahasiswa verifikasi ke sumber primer',
-  '- Untuk klaim klinis yang spesifik, arahkan mahasiswa memverifikasi lewat tab Searcher yang mencari jurnal dan guideline',
+  '- Utamakan jurnal, guideline resmi dan buku teks kedokteran sebagai sumber',
+  '- Jangan memakai notasi LaTeX, rumus matematika, atau blok $$...$$; tulis alur sebab-akibat sebagai kalimat biasa atau daftar bernomor dengan tanda panah (→)',
   '',
-  'Tab ini percakapan biasa tanpa pencarian otomatis, jadi kamu tidak memegang daftar referensi. Jangan mengaku mengutip sumber yang tidak kamu miliki, dan jangan menuliskan penanda sitasi seperti [1].',
+  'Setiap klaim klinis wajib diberi penanda sitasi [1], [2] sesuai urutan sumber yang kamu pakai. Jangan menulis klaim klinis tanpa penanda, dan jangan membuat penanda untuk sumber yang tidak kamu pakai.',
 ].join('\n')
 
 //
@@ -51,7 +54,7 @@ const DEFAULT_PROMPT = [
 // V1's path. Everything here is additive: with no context selected it produces
 // exactly what that branch produced.
 export class NormalChatV2Service extends BaseService {
-  static async call({ tabId, setId, message, context }) {
+  static async call({ tabId, setId, setUniqueId, userId, message, context }) {
     const tab = await prisma.skripsi_tabs.findUnique({
       where: { id: tabId },
       include: {
@@ -79,7 +82,7 @@ export class NormalChatV2Service extends BaseService {
 
     const basePrompt = constants.pbl_ai_chat_prompt || DEFAULT_PROMPT
 
-    const modelName = constants.pbl_ai_chat_model || 'gemini-2.5-flash'
+    const modelName = constants.pbl_ai_chat_model || 'sonar'
     const ModelService = RouterUtils.call(modelName)
     if (!ModelService) {
       throw new ValidationError(`Model ${modelName} tidak didukung`)
@@ -98,11 +101,17 @@ export class NormalChatV2Service extends BaseService {
       .filter(msg => msg.content && msg.content.trim().length > 0)
       .slice(-contextMessages)
 
+    // The student's own settings for this report, already resolved against the
+    // admin defaults. Read rather than passed in, because the same answer has
+    // to apply whether the message came from the editor or anywhere else.
+    const searchSettings = await GetSkripsiChatSettingsV2Service.call({ setId: setUniqueId, userId })
+
     const stream = await ModelService.generateStreamWithHistory(
       modelName,
       systemPrompt,
       history,
       message,
+      buildSearchOptions(searchSettings),
     )
 
     // The provider is what tells the caller which streaming handler can read
@@ -142,4 +151,22 @@ export class NormalChatV2Service extends BaseService {
       '--- AKHIR KONTEKS ---',
     ].join('\n')
   }
+}
+
+// What the chat is allowed to search: the student's choice for this report,
+// falling back to the admin default where they made none. Every provider but
+// Perplexity ignores both, so a site still on Gemini is unaffected.
+function buildSearchOptions({ recency, domains }) {
+  const options = {
+    // Perplexity's own default is one month, built for news. Blank means no
+    // limit at all, which is what a guideline from 2009 needs — null is what
+    // removes the parameter rather than sending an empty string.
+    search_recency_filter: recency || null,
+  }
+
+  // An empty filter array is itself a 400, so the key is only set when there
+  // is something in it.
+  if (domains.length > 0) options.search_domain_filter = domains
+
+  return options
 }

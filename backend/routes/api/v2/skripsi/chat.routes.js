@@ -13,4 +13,8 @@ router.get('/tabs/:tabId/messages', bind('messages'))
 router.post('/tabs/:tabId/messages', bind('send'))
 router.post('/tabs/:tabId/messages/:messageId/finalize', bind('finalize'))
 
+// What this report's AI Chat is allowed to search, set by the student.
+router.get('/sets/:uniqueId/settings', bind('settings'))
+router.put('/sets/:uniqueId/settings', bind('updateSettings'))
+
 export default router

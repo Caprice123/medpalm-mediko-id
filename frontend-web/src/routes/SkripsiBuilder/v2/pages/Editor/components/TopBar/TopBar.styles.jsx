@@ -71,3 +71,9 @@ export const TopActions = styled.div`
   }
 `
 
+// Narrow on purpose: a full-width react-select beside the action buttons would
+// push Export Word onto its own row.
+export const StylePicker = styled.div`
+  flex: 0 0 9.5rem;
+  min-width: 8rem;
+`

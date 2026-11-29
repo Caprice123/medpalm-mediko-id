@@ -90,34 +90,3 @@ export const EmptyHint = styled.div`
   color: var(--color-gray-500);
   text-align: center;
 `
-
-export const DiagramCard = styled.figure`
-  margin: 0;
-  border: 1px solid var(--color-gray-200);
-  border-radius: 10px;
-  overflow: hidden;
-  background: var(--color-surface);
-`
-
-export const DiagramImage = styled.img`
-  display: block;
-  width: 100%;
-  height: auto;
-  background: var(--color-gray-50);
-`
-
-export const DiagramMeta = styled.figcaption`
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.6rem 0.75rem;
-  border-top: 1px solid var(--color-gray-200);
-`
-
-export const DiagramCaption = styled.span`
-  flex: 1;
-  font-size: 0.78rem;
-  color: var(--color-gray-600);
-  word-break: break-word;
-`

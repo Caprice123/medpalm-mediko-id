@@ -1,3 +1,4 @@
+import { GetSkripsiChatSettingsV2Service, UpdateSkripsiChatSettingsV2Service } from '#services/skripsi/v2/chatSettingsV2Service'
 import { GetTabMessagesV2Service } from '#services/skripsi/v2/getTabMessagesV2Service'
 import { FinalizeMessageService } from '#services/skripsi/finalizeMessageService'
 import { SendMessageV2Service } from '#services/skripsi/v2/sendMessageV2Service'
@@ -121,6 +122,30 @@ class SkripsiChatV2Controller {
     return res.status(result.success ? 200 : 409).json({
       data: SkripsiMessageV2Serializer.serializeOne(result.message),
     })
+  }
+
+  // What the AI Chat tab searches for this report. Owned by the student; the
+  // admin constants are only the starting point.
+  async settings(req, res) {
+    const settings = await GetSkripsiChatSettingsV2Service.call({
+      setId: req.params.uniqueId,
+      userId: req.user.id,
+    })
+
+    return res.status(200).json({ data: settings })
+  }
+
+  async updateSettings(req, res) {
+    const { recency, domains } = req.body
+
+    const settings = await UpdateSkripsiChatSettingsV2Service.call({
+      setId: req.params.uniqueId,
+      userId: req.user.id,
+      recency,
+      domains,
+    })
+
+    return res.status(200).json({ data: settings })
   }
 }
 

@@ -5,12 +5,11 @@ import prisma from '#prisma/client'
 import { BaseService } from '#services/baseService'
 import { ValidationError } from '#errors/validationError'
 import { NotFoundError } from '#errors/notFoundError'
-import { GeminiService } from '#services/ai/gemini.service'
+import { EraserService } from '#services/ai/eraser.service'
 import { GetConstantsService } from '#services/constant/getConstantsService'
 import { checkAccessAndDeductCredit } from '#services/shared/checkAccessAndDeductCreditService'
 import attachmentService from '#services/attachment/attachmentService'
 
-const DEFAULT_IMAGE_MODEL = 'gemini-2.5-flash-image'
 const UPLOAD_FOLDER = 'skripsi-diagrams'
 const MAX_PROMPT_LENGTH = 1000
 
@@ -29,24 +28,77 @@ const applyTemplate = (template, description) => (
     : `${template}\n\n"${description}"`
 )
 
+// Everything the row needs to be re-rendered later lives in `diagram_data`.
+// `diagram_type` stays 'image' because that is what marks a V2 picture row for
+// the list query and the history filter — the Eraser type is a different axis
+// and goes inside.
+export const packDiagramData = ({ code, diagramType, requestId }) => JSON.stringify({
+  source: 'eraser', code, diagramType, requestId,
+})
+
+// Rows generated before the Eraser switch hold '' here, and rows from the
+// Excalidraw era hold a scene. Neither is editable DSL, so both read as empty.
+export const unpackDiagramData = (value) => {
+  if (!value) return { code: '', diagramType: null }
+
+  try {
+    const parsed = JSON.parse(value)
+    if (parsed?.source !== 'eraser') return { code: '', diagramType: null }
+
+    return { code: parsed.code || '', diagramType: parsed.diagramType || null }
+  } catch {
+    return { code: '', diagramType: null }
+  }
+}
+
+// attachmentService uploads from a path, so a rendered diagram is fetched into
+// a temp file that is removed either way. Shared with the re-render service.
+export async function storeRenderedImage({ diagramId, imageUrl }) {
+  const response = await fetch(imageUrl)
+
+  if (!response.ok) {
+    throw new ValidationError('Gambar diagram gagal diunduh, coba generate ulang')
+  }
+
+  const buffer = Buffer.from(await response.arrayBuffer())
+  const filePath = path.join(os.tmpdir(), `skripsi-diagram-${diagramId}-${Date.now()}.png`)
+
+  try {
+    fs.writeFileSync(filePath, buffer)
+
+    return await attachmentService.uploadAndAttach({
+      filePath,
+      recordType: 'skripsi_diagram',
+      recordId: diagramId,
+      name: 'image',
+      folder: UPLOAD_FOLDER,
+    })
+  } finally {
+    if (fs.existsSync(filePath)) fs.unlinkSync(filePath)
+  }
+}
+
 const buildImagePrompt = (description) => [
-  'Buat diagram edukatif untuk mahasiswa kedokteran berdasarkan permintaan berikut:',
+  'Buat diagram alur edukatif untuk laporan PBL mahasiswa kedokteran berdasarkan permintaan berikut:',
   `"${description}"`,
   '',
-  'Ketentuan gambar:',
-  '- Gaya flowchart/diagram ilmiah yang bersih, bukan ilustrasi artistik.',
-  '- Latar putih polos, garis dan panah tegas, kotak-kotak rapi.',
-  '- Semua teks dalam Bahasa Indonesia, ejaan medis yang benar, huruf besar jelas dan mudah dibaca.',
-  '- Tanpa watermark, tanpa logo, tanpa tangan atau figur manusia dekoratif.',
+  'Ketentuan:',
+  '- Semua label dalam Bahasa Indonesia dengan ejaan medis yang benar.',
   '- Susun alurnya dari atas ke bawah agar mudah diikuti.',
+  '- Satu kotak satu langkah, ringkas; jangan menulis paragraf di dalam kotak.',
+  '- Tandai titik awal dan diagnosis/kesimpulan agar terlihat berbeda dari langkah biasa.',
 ].join('\n')
 
-// The Diagram Builder generates a picture rather than a Mermaid/Excalidraw
-// scene: the student gets a figure they can drop straight into the report.
+// The Diagram Builder draws from a description through Eraser.
 //
-// The image is stored the way every other file in this project is — uploaded as
-// a blob and linked through the polymorphic attachments table — so the diagram
-// row itself holds no URL.
+// It went image-model -> Eraser because of one thing the image model could not
+// do: an image is final. The feedback asked for a diagram the student can still
+// edit, and Eraser hands back the DSL it drew from, so the picture and its
+// source are stored together and either can be re-rendered.
+//
+// The picture is stored the way every other file in this project is — uploaded
+// as a blob and linked through the polymorphic attachments table — so the
+// diagram row itself holds no URL.
 export class GenerateSkripsiDiagramImageV2Service extends BaseService {
   static async call({ tabId, userId, description }) {
     const prompt = typeof description === 'string' ? description.trim() : ''
@@ -74,7 +126,6 @@ export class GenerateSkripsiDiagramImageV2Service extends BaseService {
       'skripsi_access_type',
       'pbl_diagram_enabled',
       'pbl_diagram_cost',
-      'pbl_diagram_image_model',
       'pbl_diagram_prompt',
     ])
 
@@ -93,52 +144,34 @@ export class GenerateSkripsiDiagramImageV2Service extends BaseService {
       featureKey: 'skripsi_builder',
     })
 
-    const model = constants.pbl_diagram_image_model || DEFAULT_IMAGE_MODEL
     // buildImagePrompt is the unseeded fallback; otherwise the admin's brief is
     // the prompt, with only the placeholder substituted.
     const imagePrompt = constants.pbl_diagram_prompt
       ? applyTemplate(constants.pbl_diagram_prompt, prompt)
       : buildImagePrompt(prompt)
 
-    const { buffer, mimeType } = await GeminiService.generateImage(model, imagePrompt)
+    const rendered = await EraserService.render({ text: imagePrompt })
 
     const diagram = await prisma.skripsi_diagrams.create({
       data: {
         tab_id: tab.id,
         diagram_type: 'image',
         description: prompt,
-        // The column is required and belongs to the Excalidraw era; an image
-        // diagram keeps its picture in the attachment instead.
-        diagram_data: '',
+        diagram_data: packDiagramData(rendered),
         creation_method: 'ai_generated',
       },
     })
 
-    const { blob } = await this.storeImage({ diagramId: diagram.id, buffer, mimeType })
+    const { blob } = await storeRenderedImage({ diagramId: diagram.id, imageUrl: rendered.imageUrl })
 
     const stored = await attachmentService.getAttachmentWithUrl('skripsi_diagram', diagram.id, 'image')
 
-    return { ...diagram, imageUrl: stored?.url ?? null, blobId: blob.id }
-  }
-
-  // attachmentService uploads from a path, so the generated bytes go through a
-  // temp file that is removed either way.
-  static async storeImage({ diagramId, buffer, mimeType }) {
-    const extension = mimeType === 'image/jpeg' ? 'jpg' : 'png'
-    const filePath = path.join(os.tmpdir(), `skripsi-diagram-${diagramId}-${Date.now()}.${extension}`)
-
-    try {
-      fs.writeFileSync(filePath, buffer)
-
-      return await attachmentService.uploadAndAttach({
-        filePath,
-        recordType: 'skripsi_diagram',
-        recordId: diagramId,
-        name: 'image',
-        folder: UPLOAD_FOLDER,
-      })
-    } finally {
-      if (fs.existsSync(filePath)) fs.unlinkSync(filePath)
+    return {
+      ...diagram,
+      imageUrl: stored?.url ?? null,
+      blobId: blob.id,
+      code: rendered.code,
+      diagramKind: rendered.diagramType,
     }
   }
 }

@@ -172,8 +172,15 @@ export class PerplexityService extends BaseAiService {
         // Build conversation history
         const messages = await this.buildConversationHistory(conversationHistory, userMessage)
 
-        // Merge with default options
+        // Merge with default options. A caller that wants a default dropped
+        // rather than replaced sends it as null — `search_recency_filter`
+        // defaults to one month here, which is right for a news-shaped question
+        // and wrong for a clinical one, where the guideline being cited is
+        // years old. A null reaching the API is a 400, so it is removed.
         const mergedOptions = { ...defaultOptions, ...options }
+        for (const key of Object.keys(mergedOptions)) {
+            if (mergedOptions[key] === null) delete mergedOptions[key]
+        }
 
         // Build request params
         const requestParams = withNormalizedDomainFilter({
@@ -224,6 +231,43 @@ export class PerplexityService extends BaseAiService {
         console.log(`[Perplexity] fetchSearchResults: ${searchResults.length} results, ${citations.length} citations`)
 
         return { searchResults, citations }
+    }
+
+    /**
+     * One non-streaming answer, in prose, together with the sources the model
+     * searched to write it. `generateFromText` cannot be used for this: it
+     * JSON.parses the answer, so prose throws. `fetchSearchResults` cannot
+     * either — it keeps the search results and discards the answer.
+     * @returns {{ text: string, sources: Array<{title, url, date}> }}
+     */
+    static async generateProseWithSources(model, systemPrompt, userMessage, options = {}) {
+        const mergedOptions = { ...defaultOptions, ...options, stream: false }
+        for (const key of Object.keys(mergedOptions)) {
+            if (mergedOptions[key] === null) delete mergedOptions[key]
+        }
+
+        const response = await perplexity.chat.completions.create(withNormalizedDomainFilter({
+            model,
+            messages: [
+                { role: 'system', content: systemPrompt },
+                { role: 'user', content: userMessage },
+            ],
+            ...mergedOptions,
+        }))
+
+        const results = response.search_results || []
+
+        // `citations` is a plain URL list and is all some models return; it is
+        // the fallback so a draft is never left with markers pointing nowhere.
+        const sources = results.length > 0
+            ? results.map(result => ({
+                title: result.title || result.url,
+                url: result.url,
+                date: result.date ?? null,
+            }))
+            : (response.citations || []).map(url => ({ title: url, url, date: null }))
+
+        return { text: response.choices?.[0]?.message?.content ?? '', sources }
     }
 
     /**

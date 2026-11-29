@@ -1,9 +1,11 @@
 import { memo } from 'react'
-import { useSelector } from 'react-redux'
+import { useDispatch, useSelector } from 'react-redux'
 import {
   FaArrowLeft, FaEdit, FaCheck, FaTimes, FaSave, FaFileWord, FaQuoteRight,
 } from 'react-icons/fa'
 import Button from '@components/common/Button'
+import Dropdown from '@components/common/Dropdown'
+import { actions } from '@store/skripsi/v2/reducer'
 import { useSetTitle } from './hooks/useSetTitle'
 import {
   TopBar as Bar,
@@ -11,6 +13,7 @@ import {
   SetTitle,
   SetTitleInput,
   TopActions,
+  StylePicker,
 } from './TopBar.styles'
 
 const TopBar = memo(({
@@ -22,8 +25,15 @@ const TopBar = memo(({
   onOpenCitations,
   onBack,
 }) => {
+  const dispatch = useDispatch()
   // Read here rather than passed down: the bar is the only thing that shows it.
   const citationCount = useSelector(state => state.skripsiV2.citations.length)
+
+  // The style used to sit inside the modal, where it was only found by someone
+  // who had already opened the modal. It is the same Redux value either way —
+  // moving the control out does not change what "Kumpulkan referensi" writes.
+  const style = useSelector(state => state.skripsiV2.citationStyle)
+  const styles = useSelector(state => state.skripsiV2.citationStyles)
 
   const {
     isEditing,
@@ -72,8 +82,18 @@ const TopBar = memo(({
       {/* The kelompok is not edited from here: it is written into the Cover
           section like any other text. */}
       <TopActions>
-        <Button variant="secondary" onClick={onOpenCitations}>
-          <FaQuoteRight /> Referensi{citationCount > 0 ? ` (${citationCount})` : ''}
+        <StylePicker>
+          <Dropdown
+            options={styles}
+            value={styles.find(option => option.value === style) || null}
+            onChange={(option) => dispatch(actions.setCitationStyle(option?.value || style))}
+            isClearable={false}
+            usePortal
+          />
+        </StylePicker>
+
+        <Button variant="outline" onClick={onOpenCitations}>
+          <FaQuoteRight /> Kumpulkan referensi{citationCount > 0 ? ` (${citationCount})` : ''}
         </Button>
 
         <Button variant="secondary" onClick={onSave} disabled={!hasUnsavedChanges || isSaving}>

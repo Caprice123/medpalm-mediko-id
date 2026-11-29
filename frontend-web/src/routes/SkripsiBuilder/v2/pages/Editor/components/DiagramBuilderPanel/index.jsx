@@ -4,25 +4,22 @@ import { FaRegImage } from 'react-icons/fa'
 import Button from '@components/common/Button'
 import Textarea from '@components/common/Textarea'
 import Loading from '@components/common/Loading'
-import Endpoints from '@config/endpoint'
 import { selectDiagramsForTab } from '@store/skripsi/v2/reducer'
-import { formatJakartaDateLong } from '@utils/dateUtils'
+import DiagramCard from './components/DiagramCard'
 import { useDiagramBuilder, QUICK_PROMPTS } from './hooks/useDiagramBuilder'
 import {
   Panel, Body, Intro, SectionLabel, QuickPrompts, QuickPrompt, Hint,
-  ResultsSection, ResultsTitle, EmptyHint, DiagramCard, DiagramImage,
-  DiagramMeta, DiagramCaption,
+  ResultsSection, ResultsTitle, EmptyHint,
 } from './DiagramBuilderPanel.styles'
 
-// The Diagram Builder draws a picture from a description. V1 built Mermaid and
-// handed it to an Excalidraw canvas the student then had to tidy; this asks an
-// image model for the finished figure instead.
+// The Diagram Builder draws a picture from a description.
 //
-// The picture is shown through /api/v1/blobs/:id rather than through the signed
-// URL the serializer also sends: a student copies a diagram straight out of
-// this panel into a section, and a signed src pasted into the document stops
-// working within the hour — which is how the two broken images in the database
-// got there. The signed URL expires; this one is re-signed per request.
+// Three attempts live in this history. V1 built Mermaid and handed it to an
+// Excalidraw canvas the student had to tidy, which drew in a sketchy style no
+// one wants in a report. Then an image model drew the finished figure, which
+// looked right but could not be corrected — an image is final. Now Eraser
+// draws it AND hands back the short text the drawing came from, so the student
+// edits a label and renders again.
 const DiagramBuilderPanel = memo(({ tab, style }) => {
   const tabId = tab?.id ?? null
   const {
@@ -78,36 +75,9 @@ const DiagramBuilderPanel = memo(({ tab, style }) => {
           <EmptyHint>Belum ada diagram. Tulis deskripsinya di atas lalu generate.</EmptyHint>
         )}
 
-        {diagrams.map((diagram) => {
-          // A diagram saved before blobId was serialized has only the signed
-          // URL to fall back on.
-          const src = diagram.blobId
-            ? Endpoints.api.blobImageUrl(diagram.blobId)
-            : diagram.imageUrl
-
-          return (
-            <DiagramCard key={diagram.id}>
-              {src && <DiagramImage src={src} alt={diagram.description} />}
-              <DiagramMeta>
-                <DiagramCaption>
-                  {diagram.description} · {formatJakartaDateLong(diagram.createdAt)}
-                </DiagramCaption>
-                {src && (
-                  <Button
-                    as="a"
-                    variant="secondary"
-                    size="small"
-                    href={src}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    Buka
-                  </Button>
-                )}
-              </DiagramMeta>
-            </DiagramCard>
-          )
-        })}
+        {diagrams.map((diagram) => (
+          <DiagramCard key={diagram.id} tabId={tabId} diagram={diagram} />
+        ))}
       </ResultsSection>
     </Panel>
   )

@@ -11,6 +11,7 @@ const bind = (method) => asyncHandler(SkripsiDiagramsV2Controller[method].bind(S
 // Generated pictures — what the Diagram Builder makes now.
 router.post('/tabs/:tabId/images', bind('generateImage'))
 router.get('/tabs/:tabId/images', bind('images'))
+router.put('/images/:diagramId', bind('rerenderImage'))
 
 // The Excalidraw-era routes. Nothing in V2 calls them any more; they stay for
 // the diagrams drawn before the switch.

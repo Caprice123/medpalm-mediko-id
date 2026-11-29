@@ -2,6 +2,7 @@ import prisma from '#prisma/client'
 import { BaseService } from '#services/baseService'
 import { NotFoundError } from '#errors/notFoundError'
 import attachmentService from '#services/attachment/attachmentService'
+import { unpackDiagramData } from '#services/skripsi/v2/generateSkripsiDiagramImageV2Service'
 
 const DEFAULT_LIMIT = 20
 
@@ -40,6 +41,8 @@ export class GetSkripsiDiagramImagesV2Service extends BaseService {
         // document embeds, since /api/v1/blobs/:id never expires.
         imageUrl: attachment?.url || null,
         blobId: attachment?.blob?.id ?? null,
+        // Empty for pre-Eraser rows, which is what hides the edit box on them.
+        code: unpackDiagramData(diagram.diagram_data).code,
       }
     })
   }

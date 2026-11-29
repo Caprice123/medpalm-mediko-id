@@ -11,6 +11,7 @@ import { useSectionAssistantModal } from './hooks/useSectionAssistantModal'
 import {
   Warning, Label, SectionName, SelectedText, Chips, Chip, FieldLabel, Revision, Divider,
   Removed, Added, RevisionHeader, ViewSwitch, ViewOption, NoChangeNote, DraftPreview,
+  SourceList, SourceListTitle, SourceItem, SourceNumber, SourceNote,
 } from './SectionAssistantModal.styles'
 
 // The AI assistant for one section, in two modes.
@@ -54,6 +55,7 @@ const SectionAssistantModal = ({
     selectedSectionIds,
     toggleSection,
     result,
+    sources,
     revisionView,
     setRevisionView,
     discardResult,
@@ -187,9 +189,32 @@ const SectionAssistantModal = ({
             )}
 
             {isDraft ? (
-              <DraftPreview>
-                <RichTextViewer html={result} />
-              </DraftPreview>
+              <>
+                <DraftPreview>
+                  <RichTextViewer html={result} />
+                </DraftPreview>
+
+                {sources.length > 0 && (
+                  <>
+                    <SourceList>
+                      <SourceListTitle>Referensi draf ini</SourceListTitle>
+                      {sources.map(source => (
+                        <SourceItem key={source.url}>
+                          <SourceNumber>[{source.number}]</SourceNumber>
+                          <a href={source.url} target="_blank" rel="noopener noreferrer">
+                            {source.title}
+                          </a>
+                        </SourceItem>
+                      ))}
+                    </SourceList>
+                    <SourceNote>
+                      Sumber di atas sudah tersimpan di Referensi, jadi nomornya sama
+                      dengan yang akan muncul di daftar pustaka. Hapus lewat
+                      &quot;Kumpulkan referensi&quot; kalau draf ini tidak jadi dipakai.
+                    </SourceNote>
+                  </>
+                )}
+              </>
             ) : (
               <Revision>
                 {revisionView === 'clean'

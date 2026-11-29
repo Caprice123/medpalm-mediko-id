@@ -252,6 +252,7 @@ export const streamMessage = async ({
         continue
       }
 
+
       if (event.type === 'done') {
         backendSaved = true
         finalData = event.data
@@ -260,6 +261,7 @@ export const streamMessage = async ({
         if (event.data.sources?.length > 0) {
           sources = [...event.data.sources]
         }
+
 
         // Typing already caught up, so nothing else will trigger the finalize.
         if (!isTyping && displayedContent.length >= fullContent.length && !finalized) {

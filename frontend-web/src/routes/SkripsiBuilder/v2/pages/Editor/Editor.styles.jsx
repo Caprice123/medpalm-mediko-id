@@ -95,3 +95,26 @@ export const LoadingState = styled.div`
   font-size: 16px;
   color: var(--color-gray-500);
 `
+
+// Sits above the tab row, on every tab: the warning used to live only inside
+// the "Tulis bagian dengan AI" modal, so a student working in the chat or the
+// searcher never saw it at all.
+export const AiDisclaimer = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1.5rem;
+  background: var(--color-warning-tint);
+  color: var(--color-warning-text);
+  border-bottom: 1px solid var(--color-gray-200);
+  font-size: 0.78rem;
+  line-height: 1.5;
+
+  svg {
+    flex-shrink: 0;
+  }
+
+  @media (max-width: 768px) {
+    padding: 0.5rem 1rem;
+  }
+`

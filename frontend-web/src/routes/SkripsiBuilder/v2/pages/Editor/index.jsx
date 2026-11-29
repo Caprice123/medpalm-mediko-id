@@ -1,4 +1,5 @@
 import { useSelector } from 'react-redux'
+import { FaExclamationTriangle } from 'react-icons/fa'
 import { Panel, Group as PanelGroup, Separator as PanelResizeHandle } from 'react-resizable-panels'
 import Loading from '@components/common/Loading'
 import EmptyState from '@components/common/EmptyState'
@@ -16,7 +17,7 @@ import { useSections } from './hooks/useSections'
 import { useReportGeneration } from './hooks/useReportGeneration'
 import { useEditorLayout } from './hooks/useEditorLayout'
 import { useLeaveGuard } from './hooks/useLeaveGuard'
-import { Wrapper, Container, EditorArea } from './Editor.styles'
+import { Wrapper, Container, EditorArea, AiDisclaimer } from './Editor.styles'
 
 const CHAT_PANEL_MIN_PX = 300
 const CHAT_PANEL_MAX_PX = 800
@@ -110,6 +111,12 @@ const SkripsiEditor = () => {
           onOpenCitations={openCitations}
           onBack={leaveGuard.requestLeave}
         />
+
+        <AiDisclaimer>
+          <FaExclamationTriangle />
+          AI dapat melakukan kesalahan. Selalu periksa ulang isi dan referensi hasil AI
+          sebelum dikumpulkan.
+        </AiDisclaimer>
 
         <TabBar tabs={tabs} activeTabId={activeTabId} onSwitch={switchTab} />
 

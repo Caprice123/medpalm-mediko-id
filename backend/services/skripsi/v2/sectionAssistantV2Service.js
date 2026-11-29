@@ -2,14 +2,27 @@ import prisma from '#prisma/client'
 import { BaseService } from '#services/baseService'
 import { ValidationError } from '#errors/validationError'
 import { GeminiService } from '#services/ai/gemini.service'
+import { PerplexityService } from '#services/ai/perplexity.service'
+import { RouterUtils } from '#utils/aiUtils/routerUtils'
 import { GetConstantsService } from '#services/constant/getConstantsService'
 import { checkAccessAndDeductCredit } from '#services/shared/checkAccessAndDeductCreditService'
 import { findOwnedSection } from '#services/skripsi/v2/skripsiSetOwnership'
 import { buildReportContext, normalizeContextSelection } from '#services/skripsi/v2/skripsiReportContextV2'
+import { CreateSkripsiCitationV2Service } from '#services/skripsi/v2/citations/createSkripsiCitationV2Service'
+import { GetSkripsiCitationsV2Service } from '#services/skripsi/v2/citations/getSkripsiCitationsV2Service'
+import { SkripsiCitationV2Serializer } from '#serializers/api/v2/skripsiCitationSerializer'
 
 const MAX_SELECTION_CHARS = 6000
 const MAX_INSTRUCTION_CHARS = 500
 const DEFAULT_MODEL = 'gemini-2.5-flash'
+// Drafting has its own model because it has a different job. A rewrite reworks
+// sentences the student already wrote and needs no sources; a draft writes
+// claims that did not exist yet, and a PBL report cannot carry those unsourced.
+// `sonar` searches as it writes, so the draft arrives with its citations.
+const DEFAULT_DRAFT_MODEL = 'sonar'
+// Enough to cover a section; past this the reference list is longer than the
+// paragraph it supports.
+const MAX_DRAFT_SOURCES = 8
 
 export const ASSISTANT_MODES = ['rewrite', 'draft']
 
@@ -49,6 +62,8 @@ const DRAFT_PROMPT = [
   '- Format dengan HTML sederhana saja: <p>, <ul>, <ol>, <li>, <strong>, <em>. Tanpa atribut, tanpa tag lain.',
   ...COMMON_RULES,
   '- Tulis draf yang masih wajar untuk disunting mahasiswa, bukan teks final yang mengaku lengkap.',
+  '- Setiap klaim klinis wajib diberi penanda sitasi [1], [2] sesuai urutan sumber yang kamu pakai, diletakkan di akhir kalimat sebelum titik.',
+  '- Jangan menulis daftar pustaka di akhir draf; daftar sumbernya disusun otomatis di luar teks.',
 ].join('\n')
 
 // "Asisten bagian": one request, one result, nothing saved.
@@ -93,6 +108,7 @@ export class SectionAssistantV2Service extends BaseService {
       'pbl_ai_edit_enabled',
       'pbl_ai_edit_cost',
       'pbl_ai_edit_model',
+      'pbl_ai_draft_model',
       'pbl_ai_edit_rewrite_prompt',
       'pbl_ai_edit_draft_prompt',
     ])
@@ -115,7 +131,7 @@ export class SectionAssistantV2Service extends BaseService {
 
     const set = await prisma.skripsi_sets.findUnique({
       where: { id: section.set_id },
-      select: { id: true, title: true, case_text: true, citation_style: true },
+      select: { id: true, unique_id: true, title: true, case_text: true, citation_style: true },
     })
 
     const selection = normalizeContextSelection(context || {})
@@ -142,18 +158,42 @@ export class SectionAssistantV2Service extends BaseService {
       mode === 'rewrite' ? `\nTeks yang harus disunting:\n"""\n${text}\n"""` : '',
     ].filter(Boolean).join('\n')
 
-    const model = constants.pbl_ai_edit_model || DEFAULT_MODEL
+    const isDraft = mode === 'draft'
+
+    // Two settings, because the two modes have different jobs: a rewrite
+    // reworks sentences that are already on the page and needs no sources, a
+    // draft writes claims that did not exist yet and a PBL report cannot carry
+    // those unsourced.
+    const model = isDraft
+      ? (constants.pbl_ai_draft_model || DEFAULT_DRAFT_MODEL)
+      : (constants.pbl_ai_edit_model || DEFAULT_MODEL)
+
     // The constant is the prompt, used as the admin typed it. The in-file
     // prompts are only the unseeded fallback — note what they carry, because
     // an admin replacing them owns those rules too: rewrite must return the
-    // edited text alone, draft may emit only the tags the editor renders.
-    const systemPrompt = mode === 'rewrite'
-      ? (constants.pbl_ai_edit_rewrite_prompt || REWRITE_PROMPT)
-      : (constants.pbl_ai_edit_draft_prompt || DRAFT_PROMPT)
+    // edited text alone, draft may emit only the tags the editor renders and
+    // must mark every clinical claim with [n].
+    const systemPrompt = isDraft
+      ? (constants.pbl_ai_edit_draft_prompt || DRAFT_PROMPT)
+      : (constants.pbl_ai_edit_rewrite_prompt || REWRITE_PROMPT)
 
-    const answer = await GeminiService.generateFromText(model, systemPrompt, [
-      { role: 'user', parts: [{ text: userPrompt }] },
-    ])
+    let answer = ''
+    let found = []
+
+    if (RouterUtils.getProvider(model) === 'perplexity') {
+      const generated = await PerplexityService.generateProseWithSources(model, systemPrompt, userPrompt, {
+        // The default is one month, built for news. A PBL report cites
+        // guidelines that are years old.
+        search_recency_filter: null,
+      })
+
+      answer = generated.text
+      found = generated.sources.slice(0, MAX_DRAFT_SOURCES)
+    } else {
+      answer = await GeminiService.generateFromText(model, systemPrompt, [
+        { role: 'user', parts: [{ text: userPrompt }] },
+      ])
+    }
 
     const cleaned = stripCodeFence(typeof answer === 'string' ? answer.trim() : '')
 
@@ -161,13 +201,26 @@ export class SectionAssistantV2Service extends BaseService {
       throw new ValidationError('AI tidak mengembalikan hasil, coba lagi')
     }
 
+    // The model numbered its markers against its own source list, starting at
+    // [1]. The report's reference list is shared and may already hold five
+    // sources, so the same [1] in the document means something else entirely —
+    // which is the whole point of showing a student which source a marker is.
+    // Saving the sources is what resolves that: each one comes back with its
+    // position in this report, and the markers are rewritten to match.
+    const sources = isDraft
+      ? await saveDraftSources({ setId: set.unique_id, userId, sources: found })
+      : []
+
+    const result = isDraft
+      ? sanitizeDraftHtml(renumberMarkers(cleaned, sources))
+      : stripTags(cleaned)
+
     return {
       sectionId: section.id,
       mode,
       original: text,
-      // A draft is HTML for the editor; a revision replaces a selection inside
-      // a sentence, so it has to stay plain or it would paste tags mid-line.
-      result: mode === 'draft' ? sanitizeDraftHtml(cleaned) : stripTags(cleaned),
+      result,
+      sources: sources.filter(Boolean).map(({ number, title, url }) => ({ number, title, url })),
     }
   }
 }
@@ -208,4 +261,76 @@ function sanitizeDraftHtml(value) {
     .filter(Boolean)
     .map(block => `<p>${block.replace(/\n/g, '<br>')}</p>`)
     .join('')
+}
+
+// Every source the draft cites is kept in the report's reference list, so
+// "Kumpulkan referensi" already has them and the daftar pustaka matches what
+// the paragraphs point at. Saving is idempotent per URL — the same source
+// generated twice refreshes one row rather than making two — and a draft the
+// student throws away leaves its sources behind, which is what the Referensi
+// list's own delete button is for.
+//
+// shortcut: saved one at a time because the service numbers each new source off
+// the current maximum, and running them in parallel hands two sources the same
+// position. Eight sequential Crossref lookups add a second or two to a request
+// that already waits on generation. Move the numbering into a transaction if
+// that ever shows.
+async function saveDraftSources({ setId, userId, sources }) {
+  const savedUrls = []
+
+  for (const source of sources) {
+    if (!source.url) {
+      savedUrls.push(null)
+      continue
+    }
+
+    try {
+      const citation = await CreateSkripsiCitationV2Service.call({
+        setId,
+        userId,
+        title: source.title || source.url,
+        url: source.url,
+        date: source.date,
+      })
+
+      savedUrls.push(citation.url)
+    } catch (error) {
+      // A full reference list, or a lookup that failed, must not cost the
+      // student the draft they just waited for. The marker is dropped instead.
+      console.warn(`[SectionAssistant] source not saved (${source.url}): ${error.message}`)
+      savedUrls.push(null)
+    }
+  }
+
+  if (savedUrls.every(url => url === null)) return savedUrls
+
+  // Numbered the way the panel and the generated daftar pustaka number it,
+  // which is not simply the saved order: Vancouver and IEEE count insertions,
+  // APA and Harvard sort by author. Asking the serializer is what keeps the
+  // [3] in the paragraph and the 3rd entry in the daftar pustaka the same
+  // source in every style.
+  const { citations, style } = await GetSkripsiCitationsV2Service.call({ setId, userId })
+  const numbered = new Map(
+    SkripsiCitationV2Serializer.serialize(citations, style)
+      .map(citation => [citation.url, citation]),
+  )
+
+  return savedUrls.map((url) => {
+    const citation = url ? numbered.get(url) : null
+    if (!citation) return null
+
+    return { number: citation.number, title: citation.title, url: citation.url }
+  })
+}
+
+// Rewrites [1], [2] from the model's own numbering to each source's position in
+// this report, in ONE pass: replacing them one by one would turn [1] into [4]
+// and then match that [4] again on the next source's turn. A marker whose
+// source was not saved is dropped rather than left pointing at the wrong row.
+export function renumberMarkers(html, sources) {
+  return html.replace(/\[(\d+)\]/g, (marker, digits) => {
+    const source = sources[parseInt(digits, 10) - 1]
+    if (source === undefined) return marker
+    return source ? `[${source.number}]` : ''
+  })
 }
