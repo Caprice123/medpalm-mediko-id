@@ -1,7 +1,6 @@
 import prisma from '#prisma/client'
 import { BaseService } from '#services/baseService'
 import { ValidationError } from '#errors/validationError'
-import { GetConstantsService } from '#services/constant/getConstantsService'
 import { findOwnedSet } from '#services/skripsi/v2/skripsiSetOwnership'
 
 export const RECENCY_VALUES = ['', 'day', 'week', 'month', 'year']
@@ -14,25 +13,22 @@ export const MIN_MAX_SOURCES = 3
 export const MAX_MAX_SOURCES = 15
 export const DEFAULT_MAX_SOURCES = 8
 
-const SETTING_KEYS = ['pbl_ai_chat_recency', 'pbl_ai_chat_domains', 'pbl_ai_chat_max_sources']
-
-// What the AI Chat tab is allowed to search, decided per report by the student.
+// What this report's AI is allowed to search, decided per report by the student
+// who owns it.
 //
-// The admin constants are the starting point, not the rule: a faculty can set
-// a sensible default for everyone, and a student whose topic needs the whole
-// web can widen it without an admin. A field left unset here falls back to the
-// constant, which is why `chat_recency` is nullable rather
-// than defaulted — "not chosen" and "chosen to be empty" are different answers.
+// There is deliberately no faculty-wide default behind this. A PBL topic is
+// what decides the useful net — one that only exists in Indonesian
+// repositories and one answered entirely by PubMed need opposite settings, and
+// an admin value sitting underneath means the student's report searched
+// somewhere they never chose. So an unset field is the plain default below, not
+// somebody else's answer.
 export class GetSkripsiChatSettingsV2Service extends BaseService {
   static async call({ setId, userId }) {
     const set = await findOwnedSet(setId, userId)
 
-    const [settings, constants] = await Promise.all([
-      prisma.skripsi_set_settings.findUnique({ where: { set_id: set.id } }),
-      GetConstantsService.call(SETTING_KEYS),
-    ])
+    const settings = await prisma.skripsi_set_settings.findUnique({ where: { set_id: set.id } })
 
-    return resolveSettings(settings, constants)
+    return resolveSettings(settings)
   }
 }
 
@@ -43,7 +39,6 @@ export class UpdateSkripsiChatSettingsV2Service extends BaseService {
     if (recency !== undefined && recency !== null && !RECENCY_VALUES.includes(recency)) {
       throw new ValidationError('Rentang waktu tidak valid')
     }
-
 
     const cleanDomains = normalizeDomains(domains)
 
@@ -68,9 +63,7 @@ export class UpdateSkripsiChatSettingsV2Service extends BaseService {
       update: data,
     })
 
-    const constants = await GetConstantsService.call(SETTING_KEYS)
-
-    return resolveSettings(settings, constants)
+    return resolveSettings(settings)
   }
 }
 
@@ -115,39 +108,14 @@ export function normalizeDomains(domains) {
   return hosts
 }
 
-// One shape for both reads and writes, and the one place the fallback rule
-// lives: the student's answer when they gave one, the admin's otherwise.
-function resolveSettings(settings, constants) {
-  const adminDomains = normalizeDomains(constants.pbl_ai_chat_domains || '')
-  const ownDomains = normalizeDomains(settings?.chat_domains)
-
-  const adminMaxSources = clampToRange(parseInt(constants.pbl_ai_chat_max_sources)) || DEFAULT_MAX_SOURCES
-
+// One shape for both reads and writes. A null column means the student never
+// chose, which reads as the default — the form shows it as what it is, an
+// empty field, so "belum dipilih" and "dipilih kosong" still look the same on
+// screen but mean the same thing now too.
+function resolveSettings(settings) {
   return {
-    recency: settings?.chat_recency ?? (constants.pbl_ai_chat_recency || ''),
-    domains: ownDomains.length > 0 ? ownDomains : adminDomains,
-    maxSources: settings?.chat_max_sources ?? adminMaxSources,
-    // What the student actually chose, so the form can show an empty field as
-    // empty rather than pre-filled with the admin default they never picked.
-    isCustomized: Boolean(
-      settings && (
-        settings.chat_recency !== null
-        || settings.chat_max_sources !== null
-        || ownDomains.length > 0
-      )
-    ),
-    adminDefaults: {
-      recency: constants.pbl_ai_chat_recency || '',
-      domains: adminDomains,
-      maxSources: adminMaxSources,
-    },
+    recency: settings?.chat_recency ?? '',
+    domains: normalizeDomains(settings?.chat_domains),
+    maxSources: settings?.chat_max_sources ?? DEFAULT_MAX_SOURCES,
   }
-}
-
-// The constant is typed by an admin into a free text field, so unlike the
-// student's value it cannot be rejected at write time - a nonsense one falls
-// back to the default rather than breaking every draft in the faculty.
-function clampToRange(count) {
-  if (!Number.isInteger(count)) return null
-  return count >= MIN_MAX_SOURCES && count <= MAX_MAX_SOURCES ? count : null
 }

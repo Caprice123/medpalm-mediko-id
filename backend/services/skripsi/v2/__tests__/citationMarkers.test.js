@@ -1,5 +1,6 @@
 import { describe, it, expect } from '@jest/globals'
 import { linkCitationMarkers, sanitizeDraftHtml } from '#services/skripsi/v2/sectionAssistantV2Service'
+import { stripCitationMarkers } from '#services/skripsi/v2/citations/deleteSkripsiCitationV2Service'
 
 // The draft arrives numbered against the model's own source list, always
 // starting at [1], and those numbers are not what the report prints: Vancouver
@@ -81,5 +82,35 @@ describe('sanitizeDraftHtml', () => {
   it('still strips the tags and attributes it always did', () => {
     expect(sanitizeDraftHtml('<p onclick="x()">Satu <script>alert(1)</script><div>dua</div></p>'))
       .toBe('<p>Satu alert(1)dua</p>')
+  })
+})
+
+// Deleting a source takes its markers out of the paragraphs with it. The regex
+// is the whole implementation, so the cases that would quietly eat a
+// neighbouring marker - or the sentence around it - are the ones worth pinning.
+describe('stripCitationMarkers', () => {
+  it('takes out the marker and nothing else', () => {
+    const html = '<p>Rabdomiolisis dapat terjadi.<span data-citation-id="41">[4]</span> Lalu ABCDE.</p>'
+
+    expect(stripCitationMarkers(html, 41)).toBe('<p>Rabdomiolisis dapat terjadi. Lalu ABCDE.</p>')
+  })
+
+  it('leaves the markers pointing at other sources', () => {
+    const html = '<p>Satu.<span data-citation-id="4">[1]</span>'
+      + 'Dua.<span data-citation-id="41">[2]</span></p>'
+
+    // "4" must not match inside "41" - the closing quote is what stops it.
+    expect(stripCitationMarkers(html, 4)).toBe('<p>Satu.Dua.<span data-citation-id="41">[2]</span></p>')
+  })
+
+  it('matches however the editor wrote the span', () => {
+    const html = '<p>A.<span class="rte-inline-cite" data-citation-id="7" data-citation-missing="true">'
+      + '(Smith, 2019)</span>B.<span data-citation-id="7">(Smith, 2019)</span></p>'
+
+    expect(stripCitationMarkers(html, 7)).toBe('<p>A.B.</p>')
+  })
+
+  it('survives a section that was never written in', () => {
+    expect(stripCitationMarkers(null, 7)).toBe('')
   })
 })

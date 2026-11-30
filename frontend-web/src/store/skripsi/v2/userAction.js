@@ -363,11 +363,24 @@ export const updateSetCitation = (uniqueId, citationId, updates) => async (dispa
   }
 }
 
+// Dropping a source also takes its markers out of the paragraphs that cited
+// it, which the server does and reports back. Those sections are announced as
+// an outside change so each card's editor picks the new text up — the same
+// route "Kumpulkan referensi" uses.
+//
+// shortcut: a sentence typed within the last two seconds is still in the
+// autosave buffer and is lost when the stripped copy lands. Flush the dirty
+// sections before this call if that ever bites.
 export const deleteSetCitation = (uniqueId, citationId) => async (dispatch) => {
   try {
     dispatch(actions.setLoading({ key: 'isDeletingCitation', value: true }))
 
-    await deleteWithToken(`${base}/citations/${citationId}`)
+    const response = await deleteWithToken(`${base}/citations/${citationId}`)
+
+    for (const section of response.data.data?.sections || []) {
+      dispatch(actions.replaceSectionContent(section))
+    }
+
     await dispatch(fetchSetCitations(uniqueId))
   } finally {
     dispatch(actions.setLoading({ key: 'isDeletingCitation', value: false }))

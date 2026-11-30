@@ -139,7 +139,7 @@ const CitationRow = ({ citation }) => {
       <ConfirmationModal
         isOpen={isConfirmingDelete}
         title="Hapus referensi"
-        message={`"${citation.title}" akan dihapus dari daftar referensi laporan ini. Penanda yang sudah ditempel di paragraf tidak ikut terhapus.`}
+        message={`"${citation.title}" akan dihapus dari daftar referensi laporan ini, berikut semua penandanya di paragraf. Kalimatnya tetap, hanya penandanya hilang. Penanda ke sumber lain menyesuaikan nomornya otomatis.`}
         icon="🗑️"
         confirmText={isDeleting ? 'Menghapus...' : 'Ya, hapus'}
         cancelText="Batalkan"

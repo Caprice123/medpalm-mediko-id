@@ -50,13 +50,21 @@ class SkripsiCitationsV2Controller {
     return res.status(200).json({ data: SkripsiCitationV2Serializer.serializeOne(citation) })
   }
 
+  // The sections come back because deleting a source rewrites the paragraphs
+  // that cited it — the panel hands them to the editors so the text on screen
+  // matches what was just saved.
   async destroy(req, res) {
-    await DeleteSkripsiCitationV2Service.call({
+    const { sections } = await DeleteSkripsiCitationV2Service.call({
       citationId: req.params.citationId,
       userId: req.user.id,
     })
 
-    return res.status(200).json({ data: { success: true } })
+    return res.status(200).json({
+      data: {
+        success: true,
+        sections: sections.map(section => ({ id: section.id, content: section.content })),
+      },
+    })
   }
 
   // Picking a style is its own write now, not a side effect of generating the

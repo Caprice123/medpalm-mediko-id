@@ -19,22 +19,6 @@ const TEXT_MODEL_OPTIONS = aiModelsGrouped.filter(group => group.label === 'GEMI
 // Gemini is still listed: it answers, just without sources.
 const SOURCED_MODEL_OPTIONS = aiModelsGrouped
 
-// Blank is "no limit" — the value Perplexity reads as "do not send the filter".
-const RECENCY_OPTIONS = [
-  { value: '', label: 'Tanpa batas waktu' },
-  { value: 'day', label: '24 jam terakhir' },
-  { value: 'week', label: 'Seminggu terakhir' },
-  { value: 'month', label: 'Sebulan terakhir' },
-  { value: 'year', label: 'Setahun terakhir' },
-]
-
-// The same values the editor's own dropdown offers, kept in range of what the
-// server accepts (3-15).
-const MAX_SOURCE_OPTIONS = [3, 5, 8, 10, 12, 15].map(count => ({
-  value: String(count),
-  label: `${count} sumber`,
-}))
-
 const ACCESS_TYPE_OPTIONS = [
   { value: 'free', label: 'Gratis' },
   { value: 'credits', label: 'Credits' },
@@ -139,48 +123,9 @@ const PblSettingsModal = ({ isOpen, onClose }) => {
           </HintText>
         </FormGroup>
 
-        <FormGroup>
-          <Dropdown
-            label="Batas Waktu Pencarian"
-            options={RECENCY_OPTIONS}
-            value={RECENCY_OPTIONS.find(o => o.value === form.values.pbl_ai_chat_recency) || RECENCY_OPTIONS[0]}
-            onChange={option => form.setFieldValue('pbl_ai_chat_recency', option?.value ?? '')}
-            isClearable={false}
-          />
-          <HintText>
-            Biarkan &quot;Tanpa batas&quot; untuk PBL — guideline yang dikutip laporan
-            biasanya terbitan lama, dan batas waktu akan menyembunyikannya.
-          </HintText>
-        </FormGroup>
-
-        <FormGroup>
-          <Textarea
-            label="Domain yang Boleh Dicari"
-            value={form.values.pbl_ai_chat_domains}
-            onChange={field('pbl_ai_chat_domains')}
-            rows={3}
-            placeholder="pubmed.ncbi.nlm.nih.gov, who.int, kemkes.go.id"
-          />
-          <HintText>
-            Pisahkan dengan koma atau baris baru. Kosongkan untuk mencari seluruh web.
-            Tulis nama host saja tanpa https:// dan tanpa www.
-          </HintText>
-        </FormGroup>
-
-        <FormGroup>
-          <Dropdown
-            label="Maksimal Sumber per Draf"
-            options={MAX_SOURCE_OPTIONS}
-            value={MAX_SOURCE_OPTIONS.find(o => o.value === String(form.values.pbl_ai_chat_max_sources)) || MAX_SOURCE_OPTIONS[2]}
-            onChange={option => form.setFieldValue('pbl_ai_chat_max_sources', option?.value ?? '8')}
-            isClearable={false}
-          />
-          <HintText>
-            Nilai awal untuk setiap laporan; mahasiswa bisa menaikkan atau menurunkannya
-            sendiri lewat &quot;Sumber&quot; di editor. Sumber sebuah draf baru masuk ke
-            daftar Referensi kalau draf itu benar-benar dipakai.
-          </HintText>
-        </FormGroup>
+        {/* No faculty-wide search settings here on purpose: what the AI may
+            search is the student's call per report. See the "Sumber" bar in the
+            editor. */}
 
         <FormGroup>
           <Textarea

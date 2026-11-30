@@ -203,7 +203,18 @@ export class SectionAssistantV2Service extends BaseService {
       // decision in one place, not two that drift.
       const search = await GetSkripsiChatSettingsV2Service.call({ setId: set.unique_id, userId })
 
-      const generated = await PerplexityService.generateProseWithSources(model, systemPrompt, userPrompt, {
+      // The cap is asked for, not enforced afterwards. Cutting the list once
+      // the draft is written breaks the markers past the cut: the text still
+      // says [9] and there is no ninth source, so that marker is dropped and
+      // the claim it belonged to reads as the student's own, unsourced and
+      // with nothing on screen to say so. An over-long reference list is an
+      // annoyance; an unsourced clinical claim is the one thing this whole
+      // path exists to prevent.
+      const capped = isDraft
+        ? `${userPrompt}\n\nGunakan maksimal ${search.maxSources} sumber.`
+        : userPrompt
+
+      const generated = await PerplexityService.generateProseWithSources(model, systemPrompt, capped, {
         // A null drops the key entirely, which is the point: the API default is
         // one month, built for news, and a PBL report cites guidelines that are
         // years old.
@@ -215,14 +226,15 @@ export class SectionAssistantV2Service extends BaseService {
       // of three paragraphs cites. Keeping all of them would hand the report a
       // reference list nothing points at, so only the sources carrying a
       // marker survive - renumbered to 1..n, the same helper research mode
-      // uses - and the cap applies to what is left.
+      // uses. Every one that survives is kept: the markers in the draft are
+      // positions in this exact list.
       const cited = SkripsiResearchV2Handler.filterAndRenumberSources(
         generated.text,
         generated.sources,
       )
 
       answer = cited.renumberedContent
-      found = cited.filteredSources.slice(0, search.maxSources)
+      found = cited.filteredSources
     } else {
       answer = await GeminiService.generateFromText(model, systemPrompt, [
         { role: 'user', parts: [{ text: userPrompt }] },

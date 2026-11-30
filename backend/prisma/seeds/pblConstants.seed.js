@@ -35,28 +35,6 @@ const pblConstants = [
     description: 'Model yang menjawab di tab AI Chat editor PBL',
   },
   {
-    // What the chat may search, as the starting value for a report whose owner
-    // has not set their own. Blank means no time limit — Perplexity's own
-    // default is one month, built for news and wrong for a guideline from 2009.
-    key: 'pbl_ai_chat_recency',
-    fallback: '',
-    description: 'Batas waktu pencarian AI Chat (day/week/month/year, kosong = tanpa batas)',
-  },
-  {
-    key: 'pbl_ai_chat_domains',
-    fallback: '',
-    description: 'Domain default pencarian AI Chat, dipisah baris baru (kosong = semua domain)',
-  },
-  {
-    // How many sources one AI draft may cite, as the starting value for a
-    // report whose owner has not set their own. A value outside 3-15 is
-    // ignored rather than honoured - the student's own field cannot be typed
-    // out of range, but this one can.
-    key: 'pbl_ai_chat_max_sources',
-    fallback: '8',
-    description: 'Maksimal sumber per draf AI (3-15, default 8)',
-  },
-  {
     // Not inherited: the V1 researcher key this tab used to borrow holds the
     // Searcher's prompt, which is written for a different pipeline.
     //

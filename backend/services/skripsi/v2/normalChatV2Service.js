@@ -105,9 +105,9 @@ export class NormalChatV2Service extends BaseService {
       .filter(msg => msg.content && msg.content.trim().length > 0)
       .slice(-contextMessages)
 
-    // The student's own settings for this report, already resolved against the
-    // admin defaults. Read rather than passed in, because the same answer has
-    // to apply whether the message came from the editor or anywhere else.
+    // The student's own settings for this report. Read rather than passed in,
+    // because the same answer has to apply whether the message came from the
+    // editor or anywhere else.
     const searchSettings = await GetSkripsiChatSettingsV2Service.call({ setId: setUniqueId, userId })
 
     const stream = await ModelService.generateStreamWithHistory(
@@ -158,8 +158,8 @@ export class NormalChatV2Service extends BaseService {
 }
 
 // What the chat is allowed to search: the student's choice for this report,
-// falling back to the admin default where they made none. Every provider but
-// Perplexity ignores both, so a site still on Gemini is unaffected.
+// with the plain defaults where they made none. Every provider but Perplexity
+// ignores both, so a site still on Gemini is unaffected.
 function buildSearchOptions({ recency, domains }) {
   const options = {
     // Perplexity's own default is one month, built for news. Blank means no

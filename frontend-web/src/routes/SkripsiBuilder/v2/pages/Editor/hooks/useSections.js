@@ -61,15 +61,40 @@ export const useSections = (currentSet) => {
     if (content === undefined) return
 
     // A section that was added a moment ago still carries its placeholder id
-    // until the server answers. Saving against that id would 404; the draft is
-    // left in place and the next idle tick, by which time the real id has
-    // arrived, writes it.
+    // until the server answers. Saving against that id would 404, so the draft
+    // is left in place for the next keystroke, by which time the card is
+    // re-rendered under the real id and the whole HTML is written again.
+    //
+    // shortcut: the placeholder key itself is never cleaned up, so a brand-new
+    // section typed into exactly once and then left alone keeps the document
+    // marked dirty for good (saveAll turns that key into NaN and skips it).
+    // Migrate the draft when `replaceSection` lands if that starts to bite.
     if (typeof sectionId === 'string' && sectionId.startsWith('temp-')) return
 
+    // Cleared before the save, not after: this is also what stops the idle
+    // timer and the 30s sweep from posting the same section twice.
     delete draftsRef.current[sectionId]
     setDirtyIds(prev => prev.filter(id => id !== sectionId))
 
-    await dispatch(updateSetSection(sectionId, { content }))
+    try {
+      await dispatch(updateSetSection(sectionId, { content }))
+    } catch (error) {
+      // Put it back. Without this a failed save is silent in the worst way:
+      // the editor still shows the paragraph, nothing is dirty any more, so
+      // the sweep has nothing to retry and the leave guard waves the student
+      // out of a page whose last edit only exists on screen.
+      //
+      // Unless they typed again while this was failing — then the newer draft
+      // is the one to keep.
+      if (draftsRef.current[sectionId] === undefined) draftsRef.current[sectionId] = content
+      setDirtyIds(prev => (prev.includes(sectionId) ? prev : [...prev, sectionId]))
+
+      // Still thrown, because "Simpan" and the leave guard await this through
+      // saveAll: swallowing it here would let the guard walk the student out
+      // of the page reporting success. The two fire-and-forget callers below
+      // are the ones that catch.
+      throw error
+    }
   }, [dispatch])
 
   const saveAll = useCallback(async () => {
@@ -84,7 +109,12 @@ export const useSections = (currentSet) => {
     setDirtyIds(prev => (prev.includes(sectionId) ? prev : [...prev, sectionId]))
 
     clearTimeout(idleTimersRef.current[sectionId])
-    idleTimersRef.current[sectionId] = setTimeout(() => flushSection(sectionId), TYPING_IDLE_MS)
+    // Nothing to do on failure that flushSection has not already done: the
+    // draft is back in the pile, so the sweep below is the retry.
+    idleTimersRef.current[sectionId] = setTimeout(
+      () => { flushSection(sectionId).catch(() => {}) },
+      TYPING_IDLE_MS,
+    )
   }, [flushSection])
 
   // `worker-timers` because a backgrounded tab throttles ordinary timers to
@@ -94,7 +124,10 @@ export const useSections = (currentSet) => {
     if (!setId) return
 
     const timer = setWorkerInterval(() => {
-      if (dirtyRef.current.length > 0) saveAll()
+      // This is the retry for anything a failed idle flush put back: the idle
+      // timer only runs again on another keystroke, so without this a save
+      // that failed after the student stopped typing is never attempted again.
+      if (dirtyRef.current.length > 0) saveAll().catch(() => {})
     }, AUTOSAVE_INTERVAL_MS)
 
     return () => clearWorkerInterval(timer)
