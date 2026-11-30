@@ -3,6 +3,7 @@ import { GetSkripsiCitationsV2Service } from '#services/skripsi/v2/citations/get
 import { UpdateSkripsiCitationV2Service } from '#services/skripsi/v2/citations/updateSkripsiCitationV2Service'
 import { DeleteSkripsiCitationV2Service } from '#services/skripsi/v2/citations/deleteSkripsiCitationV2Service'
 import { GenerateSkripsiBibliographyV2Service } from '#services/skripsi/v2/citations/generateSkripsiBibliographyV2Service'
+import { UpdateSkripsiCitationStyleV2Service } from '#services/skripsi/v2/citations/updateSkripsiCitationStyleV2Service'
 import { SkripsiCitationV2Serializer } from '#serializers/api/v2/skripsiCitationSerializer'
 import { SkripsiSectionV2Serializer } from '#serializers/api/v2/skripsiSectionSerializer'
 import { CITATION_STYLES, CITATION_STYLE_LABELS } from '#services/skripsi/v2/citations/citationFormats'
@@ -56,6 +57,19 @@ class SkripsiCitationsV2Controller {
     })
 
     return res.status(200).json({ data: { success: true } })
+  }
+
+  // Picking a style is its own write now, not a side effect of generating the
+  // list: the markers in the report render from it, so it has to be stored the
+  // moment it is picked.
+  async updateStyle(req, res) {
+    const set = await UpdateSkripsiCitationStyleV2Service.call({
+      setId: req.params.uniqueId,
+      userId: req.user.id,
+      style: req.body.style,
+    })
+
+    return res.status(200).json({ data: { style: set.citation_style } })
   }
 
   // The updated section comes back with the response so the editor can swap

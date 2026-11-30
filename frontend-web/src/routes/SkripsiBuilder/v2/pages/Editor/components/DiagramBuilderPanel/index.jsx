@@ -1,84 +1,46 @@
 import { memo } from 'react'
 import { useSelector } from 'react-redux'
-import { FaRegImage } from 'react-icons/fa'
-import Button from '@components/common/Button'
-import Textarea from '@components/common/Textarea'
-import Loading from '@components/common/Loading'
 import { selectDiagramsForTab } from '@store/skripsi/v2/reducer'
-import DiagramCard from './components/DiagramCard'
-import { useDiagramBuilder, QUICK_PROMPTS } from './hooks/useDiagramBuilder'
-import {
-  Panel, Body, Intro, SectionLabel, QuickPrompts, QuickPrompt, Hint,
-  ResultsSection, ResultsTitle, EmptyHint,
-} from './DiagramBuilderPanel.styles'
+import DiagramList from './components/DiagramList'
+import DiagramDetail from './components/DiagramDetail'
+import { useDiagramBuilder } from './hooks/useDiagramBuilder'
+import { Panel } from './DiagramBuilderPanel.styles'
 
-// The Diagram Builder draws a picture from a description.
+// The Diagram Builder: a list of what this tab has made, and a page per
+// diagram holding its prompt and its editor.
 //
-// Three attempts live in this history. V1 built Mermaid and handed it to an
-// Excalidraw canvas the student had to tidy, which drew in a sketchy style no
-// one wants in a report. Then an image model drew the finished figure, which
-// looked right but could not be corrected — an image is final. Now Eraser
-// draws it AND hands back the short text the drawing came from, so the student
-// edits a label and renders again.
+// Four attempts live in this history, and the first three failed the same way.
+// V1 handed Mermaid to a sketch canvas whose arrows did not re-route, so the
+// diagram fell apart as soon as a box was moved. Then an image model drew the
+// finished figure — which looked right and could not be corrected at all.
+// Then Eraser, which drew it AND returned its source, but editing meant typing
+// in a text box and asking for the picture again.
+//
+// Now the AI is asked only which boxes exist and what points at what. The
+// layout is worked out on the server and written as a draw.io file, which
+// opens in a real diagram editor and saves itself as it is edited. After the
+// generate the AI is out of it: the diagram is a document.
 const DiagramBuilderPanel = memo(({ tab, style }) => {
   const tabId = tab?.id ?? null
-  const {
-    description,
-    setDescription,
-    applyQuickPrompt,
-    canGenerate,
-    handleGenerate,
-  } = useDiagramBuilder(tabId)
+  const { view, activeId, openDiagram, createDiagram, handleCreated, backToList } = useDiagramBuilder(tabId)
 
+  // Read from the store rather than held in the hook, so a regenerate or an
+  // autosave reaches the open page without being threaded back through it.
   const diagrams = useSelector(state => selectDiagramsForTab(state, tabId))
-  const isGenerating = useSelector(state => state.skripsiV2.loading.isGeneratingDiagram)
-  const isFetching = useSelector(state => state.skripsiV2.loading.isFetchingDiagrams)
+  const activeDiagram = activeId ? diagrams.find(item => item.id === activeId) : null
 
   return (
     <Panel style={style}>
-      <Body>
-        <Intro>Buat gambar atau flowchart (mis. patofisiologi) dari deskripsi.</Intro>
-
-        <SectionLabel>Prompt cepat</SectionLabel>
-        <QuickPrompts>
-          {QUICK_PROMPTS.map(prompt => (
-            <QuickPrompt key={prompt.label} type="button" onClick={() => applyQuickPrompt(prompt.text)}>
-              {prompt.label}
-            </QuickPrompt>
-          ))}
-        </QuickPrompts>
-
-        <Hint>Pilih prompt, sesuaikan bila perlu, lalu tekan Generate diagram.</Hint>
-
-        <Textarea
-          value={description}
-          onChange={setDescription}
-          placeholder="Flowchart patofisiologi crush syndrome..."
-          rows={4}
+      {view === 'list' ? (
+        <DiagramList tabId={tabId} onOpen={openDiagram} onCreate={createDiagram} />
+      ) : (
+        <DiagramDetail
+          tabId={tabId}
+          diagram={activeDiagram}
+          onBack={backToList}
+          onCreated={handleCreated}
         />
-
-        <div>
-          <Button variant="primary" onClick={handleGenerate} disabled={!canGenerate || isGenerating}>
-            <FaRegImage /> {isGenerating ? 'Menggambar...' : 'Generate diagram'}
-          </Button>
-        </div>
-      </Body>
-
-      <ResultsSection>
-        <ResultsTitle>Hasil</ResultsTitle>
-
-        {isGenerating && <Loading text="Menggambar diagram..." />}
-
-        {!isGenerating && isFetching && diagrams.length === 0 && <Loading text="Memuat diagram..." />}
-
-        {!isGenerating && !isFetching && diagrams.length === 0 && (
-          <EmptyHint>Belum ada diagram. Tulis deskripsinya di atas lalu generate.</EmptyHint>
-        )}
-
-        {diagrams.map((diagram) => (
-          <DiagramCard key={diagram.id} tabId={tabId} diagram={diagram} />
-        ))}
-      </ResultsSection>
+      )}
     </Panel>
   )
 })

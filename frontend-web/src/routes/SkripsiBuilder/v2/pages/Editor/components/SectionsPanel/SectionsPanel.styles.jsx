@@ -1,6 +1,7 @@
 import styled from 'styled-components'
 
 export const Panel = styled.div`
+  position: relative;
   display: flex;
   flex-direction: column;
   flex: 1;

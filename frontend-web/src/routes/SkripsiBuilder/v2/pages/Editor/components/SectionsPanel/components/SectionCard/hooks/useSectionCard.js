@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useSelector } from 'react-redux'
+import { useDispatch, useSelector } from 'react-redux'
+import { applySectionDraft } from '@store/skripsi/v2'
 import { sectionDomId } from '../../../utils/sectionDomId'
 
 // State belonging to one section card: whether its title is being edited, and
@@ -10,6 +11,7 @@ import { sectionDomId } from '../../../utils/sectionDomId'
 // on screen, so feeding it the stored copy — which lags a couple of seconds
 // behind while autosave is in flight — would yank the cursor back mid-sentence.
 export const useSectionCard = ({ section, onRename, onContentChange }) => {
+  const dispatch = useDispatch()
   const [isEditingTitle, setIsEditingTitle] = useState(false)
   const [draftTitle, setDraftTitle] = useState(section.title)
   const [initialContent, setInitialContent] = useState(section.content || '')
@@ -43,6 +45,9 @@ export const useSectionCard = ({ section, onRename, onContentChange }) => {
   const [referenceRequest, setReferenceRequest] = useState(null)
 
   const sections = useSelector(state => state.skripsiV2.sections)
+  // Already numbered and formatted for the report's current citation style by
+  // the serializer, so a style change arrives here as new marker strings.
+  const citations = useSelector(state => state.skripsiV2.citations)
 
   // A rename from elsewhere (or a failed save rolling back) still has to show.
   useEffect(() => {
@@ -80,6 +85,14 @@ export const useSectionCard = ({ section, onRename, onContentChange }) => {
     return target ? target.title : null
   }, [sections])
 
+  // What a citation marker in this editor should read right now. `null` says
+  // the source was deleted, which is what marks the marker broken rather than
+  // leaving a number pointing at a row that is gone.
+  const resolveCitation = useCallback((citationId) => {
+    const citation = citations.find(entry => String(entry.id) === String(citationId))
+    return citation ? citation.marker : null
+  }, [citations])
+
   // Clicking a chip scrolls the referenced card into view. Nothing is
   // highlighted afterwards: the heading landing at the top of the pane is the
   // answer to "where is it".
@@ -112,13 +125,46 @@ export const useSectionCard = ({ section, onRename, onContentChange }) => {
     onContentChange(sectionId, html)
   }
 
-  const applyDraft = (html, { replace } = {}) => {
+  const write = (html) => {
+    setInitialContent(html)
+    appliedRevisionRef.current = revision
+    handleContentChange(section.id, html)
+  }
+
+  const applyDraft = (html, { replace, sources = [] } = {}) => {
     const current = liveContentRef.current || ''
     const next = replace || !current ? html : `${current}${html}`
 
-    setInitialContent(next)
-    appliedRevisionRef.current = revision
-    handleContentChange(section.id, next)
+    write(next)
+
+    if (sources.length === 0) return
+
+    // The draft is already on screen; this is its sources joining the report's
+    // reference list, and its [1] [2] becoming markers that point at them.
+    //
+    // Swapped by exact substring rather than by rewriting the section: the
+    // student has had the draft in front of them while the registry lookups
+    // ran and may have typed into it. If they edited the draft itself the
+    // substring no longer matches and the text is left alone - the sources are
+    // still saved, so the markers stay readable as plain numbers rather than
+    // being mangled into the wrong ones.
+    dispatch(applySectionDraft(section.id, { html, sources }))
+      .then((applied) => {
+        if (!applied?.result) return
+
+        const live = liveContentRef.current || ''
+        if (!live.includes(html)) {
+          console.warn('[SectionCard] draf sudah disunting, penanda sitasi dibiarkan')
+          return
+        }
+
+        write(live.replace(html, applied.result))
+      })
+      .catch(() => {
+        // Nothing to roll back: the draft is the student's either way, and the
+        // Referensi panel is where a source that did not save is noticed.
+        console.warn('[SectionCard] sumber draf gagal disimpan')
+      })
   }
 
   return {
@@ -127,6 +173,7 @@ export const useSectionCard = ({ section, onRename, onContentChange }) => {
     closeReferencePicker: () => setReferenceRequest(null),
     insertReference,
     resolveReference,
+    resolveCitation,
     openReference,
     assistRequest,
     // The editor's bubble calls this with { text, applyRevision }.

@@ -229,9 +229,136 @@ export const SourceNumber = styled.span`
   color: var(--color-gray-700);
 `
 
-export const SourceNote = styled.p`
-  margin: 0.5rem 0 0;
-  font-size: 0.72rem;
+
+// The prompt box and its "@" menu, which is absolutely positioned against it.
+export const PromptBox = styled.div`
+  position: relative;
+`
+
+export const MentionHint = styled.p`
+  margin: 0 0 0.5rem;
+  font-size: 0.75rem;
   line-height: 1.5;
   color: var(--color-gray-500);
+
+  kbd {
+    padding: 0.05rem 0.3rem;
+    border: 1px solid var(--color-border-strong);
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    background: var(--color-gray-50);
+    color: var(--color-gray-700);
+    font-family: inherit;
+    font-size: 0.95em;
+    font-weight: 600;
+  }
+`
+
+// The same mentions as the "@" menu, listed so they can be found without
+// typing "@" at all — and so what is already attached is visible while the
+// student writes, which is the one thing the removed context picker did well.
+export const ContextChips = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-bottom: 0.75rem;
+`
+
+export const ContextChip = styled.button`
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  border: 1.5px solid ${props => (props.$active ? 'var(--color-brand-blue)' : 'var(--color-gray-200)')};
+  background: ${props => (props.$active ? 'var(--color-brand-blue-tint)' : 'var(--color-surface)')};
+  color: ${props => (props.$active ? 'var(--color-brand-blue-deep)' : 'var(--color-gray-700)')};
+  font-size: 0.75rem;
+  font-weight: ${props => (props.$active ? 600 : 500)};
+  cursor: pointer;
+  transition: 0.15s;
+  max-width: 100%;
+
+  &:hover {
+    border-color: var(--color-brand-blue);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+`
+
+// What the draft will be allowed to search, in the same row shape the AI Chat
+// tab uses for it — so the setting reads as one setting in two places.
+export const SourceRow = styled.button`
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  margin-bottom: 1rem;
+  padding: 0.5rem 0.7rem;
+  border: 1.5px dashed var(--color-brand-blue);
+  border-radius: 8px;
+  background: var(--color-brand-blue-tint);
+  color: var(--color-brand-blue-deep);
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--color-brand-blue-tint-strong);
+  }
+`
+
+export const SourceRowLabel = styled.span`
+  flex-shrink: 0;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+`
+
+export const SourceRowSummary = styled.span`
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  color: var(--color-gray-600);
+`
+
+export const SourceRowEdit = styled.span`
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex-shrink: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+`
+
+// The sources of a draft that has not been applied yet. Said plainly, because
+// the student is looking at numbers that are not the report's numbers.
+export const PendingNote = styled.p`
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0.5rem 0 0;
+  padding: 0.55rem 0.7rem;
+  border-radius: 8px;
+  background: var(--color-warning-tint);
+  color: var(--color-warning-text);
+  font-size: 0.75rem;
+  line-height: 1.5;
+
+  svg {
+    flex-shrink: 0;
+    margin-top: 0.15rem;
+  }
 `

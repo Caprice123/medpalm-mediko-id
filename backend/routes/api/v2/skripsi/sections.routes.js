@@ -12,6 +12,7 @@ const bind = (method) => asyncHandler(SkripsiSectionsV2Controller[method].bind(S
 router.put('/:sectionId', bind('update'))
 router.post('/:sectionId/ai-edit', bind('aiEdit'))
 router.post('/:sectionId/assist', bind('assist'))
+router.post('/:sectionId/assist/apply', bind('applyDraft'))
 router.delete('/:sectionId', bind('destroy'))
 
 export default router

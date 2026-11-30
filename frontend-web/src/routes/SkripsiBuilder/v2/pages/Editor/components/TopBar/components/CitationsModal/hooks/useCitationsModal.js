@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { generateBibliography } from '@store/skripsi/v2'
-import { actions } from '@store/skripsi/v2/reducer'
+import { changeCitationStyle, generateBibliography } from '@store/skripsi/v2'
 import { bibliographySectionId } from '../../../../../utils/bibliographySectionId'
 
 // The collected sources, and the one action that turns them into the report's
@@ -51,9 +50,10 @@ export const useCitationsModal = ({ onClose }) => {
 
   return {
     style,
-    // Picking a style only moves the dropdown; the server stores it when the
-    // list is actually generated.
-    setStyle: (value) => dispatch(actions.setCitationStyle(value)),
+    // Stored as soon as it is picked: every marker in the report is rendered
+    // from it, so leaving it in the dropdown until the list is generated would
+    // show the student a style that is not in effect anywhere.
+    setStyle: (value) => dispatch(changeCitationStyle(setId, value)),
     target,
     isGenerating,
     handleGenerate,

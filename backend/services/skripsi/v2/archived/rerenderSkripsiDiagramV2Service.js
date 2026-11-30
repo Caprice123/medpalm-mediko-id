@@ -2,14 +2,14 @@ import prisma from '#prisma/client'
 import { BaseService } from '#services/baseService'
 import { ValidationError } from '#errors/validationError'
 import { NotFoundError } from '#errors/notFoundError'
-import { EraserService } from '#services/ai/eraser.service'
+import { EraserService } from '#services/ai/archived/eraser.service'
 import { GetConstantsService } from '#services/constant/getConstantsService'
 import attachmentService from '#services/attachment/attachmentService'
 import {
   packDiagramData,
   unpackDiagramData,
   storeRenderedImage,
-} from '#services/skripsi/v2/generateSkripsiDiagramImageV2Service'
+} from '#services/skripsi/v2/archived/generateSkripsiDiagramImageV2Service'
 
 const MAX_CODE_LENGTH = 20000
 

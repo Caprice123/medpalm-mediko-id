@@ -8,10 +8,11 @@ const router = express.Router()
 
 const bind = (method) => asyncHandler(SkripsiDiagramsV2Controller[method].bind(SkripsiDiagramsV2Controller))
 
-// Generated pictures — what the Diagram Builder makes now.
-router.post('/tabs/:tabId/images', bind('generateImage'))
-router.get('/tabs/:tabId/images', bind('images'))
-router.put('/images/:diagramId', bind('rerenderImage'))
+// draw.io files — what the Diagram Builder makes now.
+router.post('/tabs/:tabId/drawio', bind('generateDrawio'))
+router.get('/tabs/:tabId/drawio', bind('drawioList'))
+router.post('/tabs/:tabId/drawio/blank', bind('createDrawio'))
+router.put('/drawio/:diagramId', bind('saveDrawio'))
 
 // The Excalidraw-era routes. Nothing in V2 calls them any more; they stay for
 // the diagrams drawn before the switch.

@@ -5,6 +5,7 @@ import { DeleteSkripsiSectionV2Service } from '#services/skripsi/v2/deleteSkrips
 import { ReorderSkripsiSectionsV2Service } from '#services/skripsi/v2/reorderSkripsiSectionsV2Service'
 import { EditSectionTextV2Service } from '#services/skripsi/v2/editSectionTextV2Service'
 import { SectionAssistantV2Service } from '#services/skripsi/v2/sectionAssistantV2Service'
+import { ApplySectionDraftV2Service } from '#services/skripsi/v2/applySectionDraftV2Service'
 import { SkripsiSectionV2Serializer } from '#serializers/api/v2/skripsiSectionSerializer'
 
 class SkripsiSectionsV2Controller {
@@ -74,7 +75,7 @@ class SkripsiSectionsV2Controller {
   // section that is still empty) and the context the student attached. Like
   // aiEdit it returns the text and saves nothing.
   async assist(req, res) {
-    const { mode, selectedText, instruction, context } = req.body
+    const { mode, selectedText, instruction, context, mentions } = req.body
 
     const result = await SectionAssistantV2Service.call({
       sectionId: req.params.sectionId,
@@ -83,6 +84,23 @@ class SkripsiSectionsV2Controller {
       selectedText,
       instruction,
       context,
+      mentions,
+    })
+
+    return res.status(200).json({ data: result })
+  }
+
+  // The other half of `assist`, and the only one that touches the reference
+  // list: the student kept the draft, so its sources are saved and its markers
+  // renumbered to their positions in this report.
+  async applyDraft(req, res) {
+    const { html, sources } = req.body
+
+    const result = await ApplySectionDraftV2Service.call({
+      sectionId: req.params.sectionId,
+      userId: req.user.id,
+      html,
+      sources,
     })
 
     return res.status(200).json({ data: result })

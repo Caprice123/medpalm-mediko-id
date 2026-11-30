@@ -3,20 +3,27 @@ import Modal from '@components/common/Modal'
 import Button from '@components/common/Button'
 import TextInput from '@components/common/TextInput'
 import Dropdown from '@components/common/Dropdown'
-import { RECENCY_OPTIONS } from '../../hooks/useSourceBar'
+import { RECENCY_OPTIONS, MAX_SOURCE_OPTIONS } from './hooks/useSourceSettings'
 import {
   Field, FieldLabel, Hint, DomainRow, DomainInput, Chips, Chip, ChipRemove,
-} from './SourceModal.styles'
+} from './SourceSettingsModal.styles'
 
-// Where the student decides what the chat may search. The admin sets a default
+// Where the student decides what the AI may search. The admin sets a default
 // for the faculty; this is how one report departs from it — a topic that only
 // exists in Indonesian repositories needs a wider net than a faculty default
 // pinned to PubMed, and waiting for an admin to widen it is not workable.
-const SourceModal = ({
+//
+// Opened from two places that read the same row: the AI Chat tab's "Sumber"
+// bar, and the draft mode of the section assistant. The assistant hides itself
+// while this is open, which is why the cancel label is a prop — there it reads
+// "Kembali", because that is what the button does.
+const SourceSettingsModal = ({
   isOpen,
   onClose,
+  cancelLabel = 'Batal',
   draft,
   setRecency,
+  setMaxSources,
   domainInput,
   setDomainInput,
   addDomain,
@@ -28,10 +35,10 @@ const SourceModal = ({
   <Modal
     isOpen={isOpen}
     onClose={onClose}
-    title="Sumber pencarian AI Chat"
+    title="Sumber pencarian AI"
     footer={(
       <>
-        <Button variant="secondary" onClick={onClose} disabled={isSaving}>Batal</Button>
+        <Button variant="secondary" onClick={onClose} disabled={isSaving}>{cancelLabel}</Button>
         <Button variant="primary" onClick={onSave} disabled={isSaving}>
           {isSaving ? 'Menyimpan...' : 'Simpan'}
         </Button>
@@ -97,7 +104,21 @@ const SourceModal = ({
       </Hint>
     </Field>
 
+    <Field>
+      <FieldLabel>Maksimal sumber per draf</FieldLabel>
+      <Dropdown
+        options={MAX_SOURCE_OPTIONS}
+        value={MAX_SOURCE_OPTIONS.find(option => option.value === draft.maxSources) || MAX_SOURCE_OPTIONS[2]}
+        onChange={(option) => setMaxSources(option?.value ?? 8)}
+        isClearable={false}
+        usePortal
+      />
+      <Hint>
+        Makin banyak sumber, makin lengkap tapi makin lama. Sumbernya baru masuk ke
+        Referensi kalau drafnya benar-benar dipakai.
+      </Hint>
+    </Field>
   </Modal>
 )
 
-export default SourceModal
+export default SourceSettingsModal

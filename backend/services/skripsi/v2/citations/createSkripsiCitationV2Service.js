@@ -15,7 +15,7 @@ const MAX_CITATIONS = 200
 // duplicated, so a re-save is also how a student retries a lookup that found
 // nothing the first time.
 export class CreateSkripsiCitationV2Service extends BaseService {
-  static async call({ setId, userId, title, url, date = null }) {
+  static async call({ setId, userId, title, url, date = null, metadata = null }) {
     const cleanUrl = url?.trim()
     const cleanTitle = title?.trim()
 
@@ -40,21 +40,25 @@ export class CreateSkripsiCitationV2Service extends BaseService {
       }
     }
 
-    const metadata = await resolveCitationMetadata({ title: cleanTitle, url: cleanUrl, date })
+    // Passed in by a caller saving several sources at once: one lookup is up
+    // to four network calls, and in sequence they are what the student waits
+    // for. Resolved here when nobody did it first, which is the single-save
+    // path the Searcher uses.
+    const resolved = metadata ?? await resolveCitationMetadata({ title: cleanTitle, url: cleanUrl, date })
 
     const data = {
-      title: metadata.title || cleanTitle,
-      source_type: metadata.sourceType,
-      authors: metadata.authors ?? [],
-      container_title: metadata.containerTitle,
-      publisher: metadata.publisher,
-      volume: metadata.volume,
-      issue: metadata.issue,
-      pages: metadata.pages,
-      doi: metadata.doi,
-      pmid: metadata.pmid,
-      published_year: metadata.publishedYear,
-      published_date: metadata.publishedDate,
+      title: resolved.title || cleanTitle,
+      source_type: resolved.sourceType,
+      authors: resolved.authors ?? [],
+      container_title: resolved.containerTitle,
+      publisher: resolved.publisher,
+      volume: resolved.volume,
+      issue: resolved.issue,
+      pages: resolved.pages,
+      doi: resolved.doi,
+      pmid: resolved.pmid,
+      published_year: resolved.publishedYear,
+      published_date: resolved.publishedDate,
       updated_at: new Date(),
     }
 

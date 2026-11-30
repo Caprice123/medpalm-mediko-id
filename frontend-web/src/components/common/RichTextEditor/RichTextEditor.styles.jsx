@@ -170,6 +170,32 @@ export const EditorSurface = styled.div`
       border-radius: 8px;
     }
 
+    /* A citation marker. Deliberately not a chip: it is printed text in the
+       finished report, so it has to read as "[3]" or "(Smith, 2019)" in the
+       paragraph and only hint on hover that it is maintained for you. */
+    .rte-inline-cite {
+      border-radius: 3px;
+      padding: 0 0.1rem;
+      background: var(--color-brand-blue-tint);
+      box-shadow: inset 0 -1px 0 var(--color-brand-blue-tint-strong);
+      white-space: nowrap;
+      cursor: default;
+      user-select: none;
+
+      &:hover {
+        background: var(--color-brand-blue-tint-strong);
+      }
+
+      /* The source is gone from the reference list, so the marker points at
+         nothing. Said in the text rather than silently dropped: a paragraph
+         that loses its citation reads as an unsourced claim. */
+      &.is-missing {
+        background: var(--color-danger-tint);
+        box-shadow: inset 0 -1px 0 var(--color-danger-border);
+        color: var(--color-danger-dark);
+      }
+    }
+
     /* A reference to somewhere else in the document. It reads as one solid
        object rather than as styled words, so it is obvious that clicking it
        goes somewhere and that editing it is not how you change it. */

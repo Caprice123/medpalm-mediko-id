@@ -28,6 +28,13 @@ const RECENCY_OPTIONS = [
   { value: 'year', label: 'Setahun terakhir' },
 ]
 
+// The same values the editor's own dropdown offers, kept in range of what the
+// server accepts (3-15).
+const MAX_SOURCE_OPTIONS = [3, 5, 8, 10, 12, 15].map(count => ({
+  value: String(count),
+  label: `${count} sumber`,
+}))
+
 const ACCESS_TYPE_OPTIONS = [
   { value: 'free', label: 'Gratis' },
   { value: 'credits', label: 'Credits' },
@@ -157,6 +164,21 @@ const PblSettingsModal = ({ isOpen, onClose }) => {
           <HintText>
             Pisahkan dengan koma atau baris baru. Kosongkan untuk mencari seluruh web.
             Tulis nama host saja tanpa https:// dan tanpa www.
+          </HintText>
+        </FormGroup>
+
+        <FormGroup>
+          <Dropdown
+            label="Maksimal Sumber per Draf"
+            options={MAX_SOURCE_OPTIONS}
+            value={MAX_SOURCE_OPTIONS.find(o => o.value === String(form.values.pbl_ai_chat_max_sources)) || MAX_SOURCE_OPTIONS[2]}
+            onChange={option => form.setFieldValue('pbl_ai_chat_max_sources', option?.value ?? '8')}
+            isClearable={false}
+          />
+          <HintText>
+            Nilai awal untuk setiap laporan; mahasiswa bisa menaikkan atau menurunkannya
+            sendiri lewat &quot;Sumber&quot; di editor. Sumber sebuah draf baru masuk ke
+            daftar Referensi kalau draf itu benar-benar dipakai.
           </HintText>
         </FormGroup>
 
@@ -302,7 +324,7 @@ const PblSettingsModal = ({ isOpen, onClose }) => {
 
       <SectionDivider>
         <h4>Diagram Builder</h4>
-        <p>Diagram digambar oleh Eraser, dan mahasiswa masih bisa menyunting kodenya.</p>
+        <p>AI menyusun kotak dan panahnya, lalu mahasiswa merapikan sendiri di editor draw.io.</p>
 
         <FormGroup>
           <Label htmlFor="pbl-diagram-enabled">Aktif</Label>
@@ -314,19 +336,38 @@ const PblSettingsModal = ({ isOpen, onClose }) => {
         </FormGroup>
 
         <FormGroup>
-          <Textarea
-            label="Brief Diagram"
-            value={form.values.pbl_diagram_prompt}
-            onChange={field('pbl_diagram_prompt')}
-            rows={12}
-            placeholder="Ketentuan diagram untuk Eraser"
+          <Dropdown
+            label="Model"
+            options={TEXT_MODEL_OPTIONS}
+            value={{
+              value: form.values.pbl_diagram_model,
+              label: getModelLabel(form.values.pbl_diagram_model),
+            }}
+            onChange={option => form.setFieldValue('pbl_diagram_model', option?.value)}
+            isClearable={false}
           />
           <HintText>
-            Eraser hanya menerima satu prompt, jadi ini brief-nya secara utuh.
-            Tulis <code>{'{{deskripsi}}'}</code> di tempat permintaan mahasiswa
-            disisipkan — tanpa penanda itu, permintaannya ditambahkan di akhir.
-            Modelnya tidak diatur di sini: Eraser yang memilih, dan API key-nya
-            diatur lewat <code>ERASER_API_KEY</code> di server.
+            Model ini hanya diminta menyusun daftar kotak dan panah dalam JSON —
+            tidak menggambar dan tidak mencari, jadi model Gemini biasa sudah cukup.
+          </HintText>
+        </FormGroup>
+
+        <FormGroup>
+          <Textarea
+            label="Brief Diagram"
+            value={form.values.pbl_diagram_structure_prompt}
+            onChange={field('pbl_diagram_structure_prompt')}
+            rows={12}
+            placeholder="Ketentuan struktur diagram"
+          />
+          <HintText>
+            Brief ini wajib menyuruh model menjawab dengan JSON berisi
+            <code>nodes</code> dan <code>edges</code> — itu yang dibaca server
+            untuk menata letaknya. Tulis <code>{'{{deskripsi}}'}</code> di tempat
+            permintaan mahasiswa disisipkan; tanpa penanda itu, permintaannya
+            ditambahkan di akhir. Jangan minta model menentukan posisi atau
+            koordinat: letak dihitung server, model yang mengarang koordinat
+            menghasilkan kotak bertumpuk.
           </HintText>
         </FormGroup>
 

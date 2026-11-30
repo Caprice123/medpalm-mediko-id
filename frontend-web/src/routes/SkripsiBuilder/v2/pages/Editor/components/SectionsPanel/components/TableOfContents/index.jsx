@@ -1,19 +1,18 @@
 import { DndContext, closestCenter } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
-import { FaChevronDown, FaChevronRight, FaListUl } from 'react-icons/fa'
+import { FaListUl, FaTimes } from 'react-icons/fa'
 import TocItem from './components/TocItem'
 import { useTableOfContents } from './hooks/useTableOfContents'
 import {
-  Outline, HeaderRow, ToggleRow, ToggleLabel, Count, List, Hint,
+  Outline, Launcher, Backdrop, HeaderRow, ToggleRow, ToggleLabel, Count, List, Hint,
 } from './TableOfContents.styles'
 
 // The report's outline: where everything is, which part is on screen, and the
 // one place sections are re-ordered as a whole rather than one step at a time.
 //
-// Beside the sheet when the pane can afford the column, across the top of it
-// when it cannot — the same card either way. As a rail it is simply open;
-// as a strip it collapses, because there the width it borrows is the width the
-// prose was using.
+// Beside the sheet when the pane can afford the column; a drawer over it when
+// it cannot — the same card either way, only opened from a button in the
+// corner rather than sitting on top of the document.
 const TableOfContents = ({ sections, isRail, onReorder, onMove }) => {
   const { isOpen, toggle, activeId, sensors, handleDragEnd, jumpTo } = useTableOfContents({
     sections,
@@ -30,7 +29,7 @@ const TableOfContents = ({ sections, isRail, onReorder, onMove }) => {
   const referenceIndex = sections.findIndex(section => section.isReferenceSlot)
   const lastMovableIndex = referenceIndex === -1 ? sections.length - 1 : referenceIndex - 1
 
-  return (
+  const outline = (
     <Outline $rail={isRail}>
       {isRail ? (
         <HeaderRow>
@@ -39,43 +38,58 @@ const TableOfContents = ({ sections, isRail, onReorder, onMove }) => {
           <Count>{sections.length}</Count>
         </HeaderRow>
       ) : (
-        <ToggleRow type="button" onClick={toggle} aria-expanded={isOpen}>
-          {isOpen ? <FaChevronDown /> : <FaChevronRight />}
+        <ToggleRow type="button" onClick={toggle} aria-label="Tutup daftar isi">
           <FaListUl />
           <ToggleLabel>Daftar Isi</ToggleLabel>
           <Count>{sections.length} bagian</Count>
+          <FaTimes />
         </ToggleRow>
       )}
 
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragEnd={handleDragEnd}
+      >
+        <SortableContext items={sectionIds} strategy={verticalListSortingStrategy}>
+          <List>
+            {sections.map((section, index) => (
+              <TocItem
+                key={section.id}
+                section={section}
+                number={index + 1}
+                isActive={section.id === activeId}
+                isFirst={index === 0}
+                isLast={index >= lastMovableIndex}
+                onJump={jumpTo}
+                onMove={onMove}
+              />
+            ))}
+          </List>
+        </SortableContext>
+      </DndContext>
+
+      <Hint>Geser ⠿ atau pakai ↑ ↓ untuk menukar urutan bagian.</Hint>
+    </Outline>
+  )
+
+  if (isRail) return outline
+
+  return (
+    <>
+      <Launcher type="button" onClick={toggle} aria-expanded={isOpen}>
+        <FaListUl />
+        Daftar Isi
+        <Count>{sections.length}</Count>
+      </Launcher>
+
       {isOpen && (
         <>
-          <DndContext
-            sensors={sensors}
-            collisionDetection={closestCenter}
-            onDragEnd={handleDragEnd}
-          >
-            <SortableContext items={sectionIds} strategy={verticalListSortingStrategy}>
-              <List $rail={isRail}>
-                {sections.map((section, index) => (
-                  <TocItem
-                    key={section.id}
-                    section={section}
-                    number={index + 1}
-                    isActive={section.id === activeId}
-                    isFirst={index === 0}
-                    isLast={index >= lastMovableIndex}
-                    onJump={jumpTo}
-                    onMove={onMove}
-                  />
-                ))}
-              </List>
-            </SortableContext>
-          </DndContext>
-
-          <Hint>Geser ⠿ atau pakai ↑ ↓ untuk menukar urutan bagian.</Hint>
+          <Backdrop onClick={toggle} />
+          {outline}
         </>
       )}
-    </Outline>
+    </>
   )
 }
 

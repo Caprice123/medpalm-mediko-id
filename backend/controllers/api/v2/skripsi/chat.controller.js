@@ -136,13 +136,14 @@ class SkripsiChatV2Controller {
   }
 
   async updateSettings(req, res) {
-    const { recency, domains } = req.body
+    const { recency, domains, maxSources } = req.body
 
     const settings = await UpdateSkripsiChatSettingsV2Service.call({
       setId: req.params.uniqueId,
       userId: req.user.id,
       recency,
       domains,
+      maxSources,
     })
 
     return res.status(200).json({ data: settings })

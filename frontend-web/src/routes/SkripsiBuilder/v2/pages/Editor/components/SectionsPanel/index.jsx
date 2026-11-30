@@ -101,17 +101,6 @@ const SectionsPanel = ({
           </EmptyWrapper>
         ) : (
           <Layout $rail={isRail}>
-            {/* As a strip the outline belongs above the sheet; as a rail it is
-                the column beside it. Same element, two places. */}
-            {!isRail && (
-              <TableOfContents
-                sections={sections}
-                isRail={false}
-                onReorder={onReorderSections}
-                onMove={onMoveSection}
-              />
-            )}
-
             <SheetColumn>
               <Sheet>
                 <AddSectionDivider
@@ -145,6 +134,9 @@ const SectionsPanel = ({
               </Sheet>
             </SheetColumn>
 
+            {/* Wide enough and the outline is the column beside the sheet;
+                otherwise it is the drawer below, outside the scrolling
+                canvas. Same component, two places. */}
             {isRail && (
               <Rail>
                 <TableOfContents
@@ -158,6 +150,18 @@ const SectionsPanel = ({
           </Layout>
         )}
       </Canvas>
+
+      {/* Outside the Canvas on purpose: anchored to the pane rather than to
+          the scrolling content, so the launcher stays in the corner and the
+          drawer covers the full height of the pane. */}
+      {!isRail && sections.length > 0 && (
+        <TableOfContents
+          sections={sections}
+          isRail={false}
+          onReorder={onReorderSections}
+          onMove={onMoveSection}
+        />
+      )}
 
       <ConfirmationModal
         isOpen={Boolean(pendingDeletion)}

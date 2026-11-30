@@ -6,6 +6,15 @@ import { findOwnedSet } from '#services/skripsi/v2/skripsiSetOwnership'
 
 export const RECENCY_VALUES = ['', 'day', 'week', 'month', 'year']
 const MAX_DOMAINS = 20
+// How many sources one AI draft may cite. The floor is not 1: a PBL section
+// makes several claims and a single source behind all of them is worse than no
+// setting at all. The ceiling is where the reference list starts being longer
+// than the paragraph it supports.
+export const MIN_MAX_SOURCES = 3
+export const MAX_MAX_SOURCES = 15
+export const DEFAULT_MAX_SOURCES = 8
+
+const SETTING_KEYS = ['pbl_ai_chat_recency', 'pbl_ai_chat_domains', 'pbl_ai_chat_max_sources']
 
 // What the AI Chat tab is allowed to search, decided per report by the student.
 //
@@ -20,7 +29,7 @@ export class GetSkripsiChatSettingsV2Service extends BaseService {
 
     const [settings, constants] = await Promise.all([
       prisma.skripsi_set_settings.findUnique({ where: { set_id: set.id } }),
-      GetConstantsService.call(['pbl_ai_chat_recency', 'pbl_ai_chat_domains']),
+      GetConstantsService.call(SETTING_KEYS),
     ])
 
     return resolveSettings(settings, constants)
@@ -28,7 +37,7 @@ export class GetSkripsiChatSettingsV2Service extends BaseService {
 }
 
 export class UpdateSkripsiChatSettingsV2Service extends BaseService {
-  static async call({ setId, userId, recency, domains }) {
+  static async call({ setId, userId, recency, domains, maxSources }) {
     const set = await findOwnedSet(setId, userId)
 
     if (recency !== undefined && recency !== null && !RECENCY_VALUES.includes(recency)) {
@@ -42,9 +51,12 @@ export class UpdateSkripsiChatSettingsV2Service extends BaseService {
       throw new ValidationError(`Maksimal ${MAX_DOMAINS} domain`)
     }
 
+    const cleanMaxSources = normalizeMaxSources(maxSources)
+
     const data = {
       chat_recency: recency ?? null,
       chat_domains: cleanDomains,
+      chat_max_sources: cleanMaxSources,
       updated_at: new Date(),
     }
 
@@ -56,10 +68,25 @@ export class UpdateSkripsiChatSettingsV2Service extends BaseService {
       update: data,
     })
 
-    const constants = await GetConstantsService.call(['pbl_ai_chat_recency', 'pbl_ai_chat_domains'])
+    const constants = await GetConstantsService.call(SETTING_KEYS)
 
     return resolveSettings(settings, constants)
   }
+}
+
+// An out-of-range number is a bug in the form, not a choice to honour: it is
+// rejected rather than clamped, so a client sending 500 hears about it instead
+// of silently getting 15.
+function normalizeMaxSources(value) {
+  if (value === undefined || value === null || value === '') return null
+
+  const count = Number(value)
+
+  if (!Number.isInteger(count) || count < MIN_MAX_SOURCES || count > MAX_MAX_SOURCES) {
+    throw new ValidationError(`Maksimal sumber harus antara ${MIN_MAX_SOURCES} dan ${MAX_MAX_SOURCES}`)
+  }
+
+  return count
 }
 
 // A host, not a URL: Perplexity matches `search_domain_filter` on the host
@@ -94,17 +121,33 @@ function resolveSettings(settings, constants) {
   const adminDomains = normalizeDomains(constants.pbl_ai_chat_domains || '')
   const ownDomains = normalizeDomains(settings?.chat_domains)
 
+  const adminMaxSources = clampToRange(parseInt(constants.pbl_ai_chat_max_sources)) || DEFAULT_MAX_SOURCES
+
   return {
     recency: settings?.chat_recency ?? (constants.pbl_ai_chat_recency || ''),
     domains: ownDomains.length > 0 ? ownDomains : adminDomains,
+    maxSources: settings?.chat_max_sources ?? adminMaxSources,
     // What the student actually chose, so the form can show an empty field as
     // empty rather than pre-filled with the admin default they never picked.
     isCustomized: Boolean(
-      settings && (settings.chat_recency !== null || ownDomains.length > 0)
+      settings && (
+        settings.chat_recency !== null
+        || settings.chat_max_sources !== null
+        || ownDomains.length > 0
+      )
     ),
     adminDefaults: {
       recency: constants.pbl_ai_chat_recency || '',
       domains: adminDomains,
+      maxSources: adminMaxSources,
     },
   }
+}
+
+// The constant is typed by an admin into a free text field, so unlike the
+// student's value it cannot be rejected at write time - a nonsense one falls
+// back to the default rather than breaking every draft in the faculty.
+function clampToRange(count) {
+  if (!Number.isInteger(count)) return null
+  return count >= MIN_MAX_SOURCES && count <= MAX_MAX_SOURCES ? count : null
 }

@@ -12,6 +12,35 @@ import { Placeholder } from '@tiptap/extensions'
 import ResizableImage from '../extensions/ResizableImage'
 import Indent from '../extensions/Indent'
 import InlineReference from '../extensions/InlineReference'
+import InlineCitation from '../extensions/InlineCitation'
+
+// Rewrites the labels stored on one kind of inline node to whatever the page
+// says they read now, and returns the transaction to dispatch - or null when
+// nothing moved, so an unchanged document is never written.
+const syncNodeLabels = (editor, typeName, idAttribute, resolve) => {
+  const { state } = editor
+  let transaction = state.tr
+  let changed = false
+
+  state.doc.descendants((node, pos) => {
+    if (node.type.name !== typeName) return
+
+    const resolved = resolve(node.attrs[idAttribute])
+    if (resolved === undefined) return
+
+    const missing = resolved === null
+    const label = missing ? node.attrs.label : resolved
+
+    if (label !== node.attrs.label || missing !== node.attrs.missing) {
+      // Positions hold while this runs: replacing a leaf node's attributes
+      // never changes its size.
+      transaction = transaction.setNodeMarkup(pos, undefined, { ...node.attrs, label, missing })
+      changed = true
+    }
+  })
+
+  return changed ? transaction : null
+}
 import { upload } from '@store/common/action'
 import Endpoints from '@config/endpoint'
 
@@ -60,6 +89,16 @@ const BULLET_LINE = /^\s*[-*•]\s+/
 // A revision comes back as plain text: a blank line starts a new paragraph, a
 // single newline is a line break, and a run of dashed lines is a list — which
 // is what the "ubah menjadi daftar poin" instruction asks the model for.
+// Turns the tokens back into citation nodes. A token whose source has since
+// been deleted still becomes a node: it then renders as broken, which is the
+// truth, where plain text would quietly read as an uncited claim.
+const CITATION_TOKEN = /\[\[cite:(\d+)\]\]/g
+
+const citationTokensToHtml = (html, resolveCitation) => html.replace(
+  CITATION_TOKEN,
+  (token, id) => `<span data-citation-id="${id}">${escapeHtml(resolveCitation?.(id) || '[?]')}</span>`,
+)
+
 const textToHtml = (text) => text
   .trim()
   .split(/\n{2,}/)
@@ -85,6 +124,7 @@ export function useRichTextEditor({
   onPickReference,
   resolveReference,
   onOpenReference,
+  resolveCitation,
 }) {
   const dispatch = useDispatch()
   const fileInputRef = useRef(null)
@@ -136,6 +176,7 @@ export function useRichTextEditor({
       // bloat the stored HTML
       ResizableImage.configure({ inline: false, allowBase64: false }),
       InlineReference,
+      InlineCitation,
       Table.configure({ resizable: true }),
       TableRow,
       TableHeader,
@@ -205,40 +246,34 @@ export function useRichTextEditor({
 
     editor.storage.inlineReference.resolve = resolveReference ?? null
     editor.storage.inlineReference.onOpen = onOpenReference ?? null
-  }, [editor, resolveReference, onOpenReference])
+    editor.storage.inlineCitation.resolve = resolveCitation ?? null
+  }, [editor, resolveReference, onOpenReference, resolveCitation])
 
-  // Renaming a section has to reach the references pointing at it, and
-  // deleting one has to mark them broken. The stored label is rewritten rather
-  // than only the chip on screen: the document is what gets exported, and a
-  // Word file has no resolver to ask.
+  // Three outside changes have to reach the chips already written into this
+  // document: a renamed section, a deleted one, and a citation style switched
+  // from Vancouver to APA, which changes every marker from "[3]" to
+  // "(Smith, 2019)" and reorders the numbers besides. The stored label is
+  // rewritten rather than only the text on screen: the document is what gets
+  // exported, and a Word file has no resolver to ask.
+  //
+  // Run one node type at a time, each against the editor's current state: two
+  // transactions built from the same state and dispatched in turn is how a
+  // stale-position crash happens.
   useEffect(() => {
-    if (!editor || !resolveReference) return
+    if (!editor) return
 
-    const { state } = editor
-    let tr = state.tr
-    let changed = false
+    for (const [typeName, idAttribute, resolve] of [
+      ['inlineReference', 'refId', resolveReference],
+      ['inlineCitation', 'citationId', resolveCitation],
+    ]) {
+      if (!resolve) continue
 
-    state.doc.descendants((node, pos) => {
-      if (node.type.name !== 'inlineReference') return
-
-      const resolved = resolveReference(node.attrs.refId)
-      if (resolved === undefined) return
-
-      const missing = resolved === null
-      const label = missing ? node.attrs.label : resolved
-
-      if (label !== node.attrs.label || missing !== node.attrs.missing) {
-        // Positions hold while this runs: replacing a leaf node's attributes
-        // never changes its size.
-        tr = tr.setNodeMarkup(pos, undefined, { ...node.attrs, label, missing })
-        changed = true
-      }
-    })
-
-    // Kept out of the undo stack — a rename somewhere else is not something
-    // the student should have to undo here.
-    if (changed) editor.view.dispatch(tr.setMeta('addToHistory', false))
-  }, [editor, resolveReference])
+      const transaction = syncNodeLabels(editor, typeName, idAttribute, resolve)
+      // Kept out of the undo stack — a rename or a style change made somewhere
+      // else is not something the student should have to undo here.
+      if (transaction) editor.view.dispatch(transaction.setMeta('addToHistory', false))
+    }
+  }, [editor, resolveReference, resolveCitation])
 
   // The second argument is what stops this from emitting a fake 'update':
   // setEditable emits one by default, so every editor reported a change the
@@ -332,7 +367,15 @@ export function useRichTextEditor({
     const { from, to, empty } = editor.state.selection
     if (empty) return
 
-    const text = editor.state.doc.textBetween(from, to, '\n')
+    // Citation markers travel as a token rather than as the text they read.
+    // A marker is a node holding an id, and what it prints belongs to the
+    // citation style - handing the model "(Smith, 2019)" and taking plain text
+    // back turns a maintained citation into dead words, and under Vancouver it
+    // would come back as "[3]" pointing at whatever is third today. The token
+    // carries the id through the round trip; the model is told to keep it.
+    const text = editor.state.doc.textBetween(from, to, '\n', (leaf) => (
+      leaf.type.name === 'inlineCitation' ? `[[cite:${leaf.attrs.citationId}]]` : ''
+    ))
     if (!text.trim()) return
 
     onAiEditRef.current?.({
@@ -340,7 +383,8 @@ export function useRichTextEditor({
       applyRevision: (revised) => {
         if (!revised?.trim()) return
         const end = Math.min(to, editor.state.doc.content.size)
-        editor.chain().focus().insertContentAt({ from, to: end }, textToHtml(revised)).run()
+        const html = citationTokensToHtml(textToHtml(revised), resolveCitation)
+        editor.chain().focus().insertContentAt({ from, to: end }, html).run()
       },
     })
   }

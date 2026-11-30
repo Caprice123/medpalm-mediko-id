@@ -1756,6 +1756,9 @@ model skripsi_set_settings {
   // Null/empty means "not set" and the admin constant is used instead.
   chat_recency          String?
   chat_domains          Json     @default("[]")
+  // How many sources one AI draft may cite. Null means "not set", like the two
+  // fields above.
+  chat_max_sources      Int?
   selected_journals     Json     @default("[]") // Array of journal name strings for tutor users
   latest_years          Int?
   year_from             Int?

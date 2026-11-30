@@ -1,4 +1,4 @@
-import { FaExclamationTriangle } from 'react-icons/fa'
+import { FaExclamationTriangle, FaHourglassHalf, FaSlidersH } from 'react-icons/fa'
 import { TbSparkles } from 'react-icons/tb'
 import Modal from '@components/common/Modal'
 import Button from '@components/common/Button'
@@ -6,12 +6,15 @@ import Textarea from '@components/common/Textarea'
 import Loading from '@components/common/Loading'
 import ConfirmationModal from '@components/common/ConfirmationModal'
 import RichTextViewer from '@components/common/RichTextViewer'
-import ContextPicker from '../../../../../ContextPicker'
+import SourceSettingsModal from '../../../../../SourceSettingsModal'
+import MentionMenu from './components/MentionMenu'
 import { useSectionAssistantModal } from './hooks/useSectionAssistantModal'
 import {
   Warning, Label, SectionName, SelectedText, Chips, Chip, FieldLabel, Revision, Divider,
   Removed, Added, RevisionHeader, ViewSwitch, ViewOption, NoChangeNote, DraftPreview,
-  SourceList, SourceListTitle, SourceItem, SourceNumber, SourceNote,
+  SourceList, SourceListTitle, SourceItem, SourceNumber, PendingNote,
+  PromptBox, MentionHint, ContextChips, ContextChip,
+  SourceRow, SourceRowLabel, SourceRowSummary, SourceRowEdit,
 } from './SectionAssistantModal.styles'
 
 // The AI assistant for one section, in two modes.
@@ -23,11 +26,17 @@ import {
 // first version. Its result is HTML, shown rendered, and it is either appended
 // or swapped in for the whole section.
 //
-// Both carry the same attachable context, which is the point of the thing: an
-// answer that has read the PBL case and the section around it is about this
-// report rather than about PBL reports in general. It is the same picker the
-// chat tab uses, so what "Kasus" sends and how many sections fit are one
-// answer rather than two that drift.
+// Context is named in the prompt with "@" rather than ticked in a picker: a
+// mention says what travels and what it is for in the same sentence, and the
+// chips above the box list the same options for anyone who would rather click.
+// Both modes carry it, which is the point of the thing: an answer that has read
+// the PBL case and the section around it is about this report rather than about
+// PBL reports in general.
+// The same mentions the "@" menu offers, listed as chips for anyone who would
+// rather click than type. Off for now by product decision - the menu covers the
+// same ground and the row crowded the dialog. Flip to true to bring it back;
+// the hint below follows this flag, and nothing else has to change.
+const SHOW_CONTEXT_CHIPS = false
 
 const SectionAssistantModal = ({
   isOpen,
@@ -41,19 +50,22 @@ const SectionAssistantModal = ({
   onClose,
 }) => {
   const {
+    sourceSettings,
     diff,
     changed,
     instruction,
     quickActions,
     applyQuickAction,
     setInstruction,
-    context,
-    toggleContext,
-    sections,
-    hasCase,
-    hasCitations,
-    selectedSectionIds,
-    toggleSection,
+    handleInstructionKeyDown,
+    mentionOptions,
+    mentions,
+    mentionMatches,
+    isMentionMenuOpen,
+    activeMention,
+    setActiveMention,
+    pickMention,
+    toggleMention,
     result,
     sources,
     revisionView,
@@ -120,7 +132,9 @@ const SectionAssistantModal = ({
   return (
     <>
       <Modal
-        isOpen={isOpen}
+        // Hidden, not closed, while the source settings are open: the prompt
+        // the student has already typed is still in here waiting for them.
+        isOpen={isOpen && !sourceSettings.isOpen}
         onClose={onClose}
         title={isDraft ? 'Tulis bagian dengan AI' : 'Edit teks dengan AI'}
         footer={footer}
@@ -136,23 +150,6 @@ const SectionAssistantModal = ({
           <>
             <Label>Teks terpilih · <SectionName>{sectionTitle}</SectionName></Label>
             <SelectedText>{selectedText}</SelectedText>
-          </>
-        )}
-
-        {!result && (
-          <>
-            <FieldLabel as="div">Konteks yang dikirim</FieldLabel>
-            <ContextPicker
-              context={context}
-              sections={sections}
-              selectedSectionIds={selectedSectionIds}
-              ownSectionId={sectionId}
-              hasCase={hasCase}
-              hasCitations={hasCitations}
-              disabled={isGenerating}
-              onToggle={toggleContext}
-              onToggleSection={toggleSection}
-            />
           </>
         )}
 
@@ -207,11 +204,14 @@ const SectionAssistantModal = ({
                         </SourceItem>
                       ))}
                     </SourceList>
-                    <SourceNote>
-                      Sumber di atas sudah tersimpan di Referensi, jadi nomornya sama
-                      dengan yang akan muncul di daftar pustaka. Hapus lewat
-                      &quot;Kumpulkan referensi&quot; kalau draf ini tidak jadi dipakai.
-                    </SourceNote>
+                    <PendingNote>
+                      <FaHourglassHalf />
+                      Belum masuk daftar Referensi. Sumbernya ditambahkan begitu kamu pilih
+                      &quot;Tambahkan di akhir&quot; atau &quot;Ganti isi bagian&quot; — drafnya
+                      masuk ke bagian saat itu juga, dan penandanya menyesuaikan sendiri ke
+                      posisi di laporan beberapa saat kemudian. Kalau kamu generate ulang atau
+                      tutup modal ini, daftar Referensi tidak berubah.
+                    </PendingNote>
                   </>
                 )}
               </>
@@ -229,9 +229,49 @@ const SectionAssistantModal = ({
           </>
         ) : (
           <>
+            {isDraft && (
+              <SourceRow
+                type="button"
+                onClick={sourceSettings.open}
+                disabled={isGenerating}
+                title="Atur sumber yang dicari AI"
+              >
+                <SourceRowLabel>Sumber</SourceRowLabel>
+                <SourceRowSummary>{sourceSettings.summary.join(' · ')}</SourceRowSummary>
+                <SourceRowEdit><FaSlidersH /> Atur</SourceRowEdit>
+              </SourceRow>
+            )}
+
+            {SHOW_CONTEXT_CHIPS && (
+              <>
+                <FieldLabel as="div">Konteks yang bisa disebut</FieldLabel>
+                <ContextChips>
+                  {mentionOptions.map(option => (
+                    <ContextChip
+                      key={`${option.type}-${option.sectionId ?? option.label}`}
+                      type="button"
+                      $active={mentions.includes(option)}
+                      disabled={isGenerating}
+                      onClick={() => toggleMention(option)}
+                      title={`@${option.label} · ${option.kind}`}
+                    >
+                      @<span>{option.label}</span>
+                    </ContextChip>
+                  ))}
+                </ContextChips>
+              </>
+            )}
+
             <FieldLabel htmlFor={`section-assistant-instruction-${sectionId}`}>
               Perintah untuk AI
             </FieldLabel>
+            <MentionHint>
+              {SHOW_CONTEXT_CHIPS
+                ? <>Klik konteks di atas, atau tulis <kbd>@</kbd> di perintah untuk
+                  menyebutnya langsung. Yang disebut ikut dikirim ke AI.</>
+                : <>Tulis <kbd>@</kbd> untuk menyebut bagian laporan, kasus, atau daftar
+                  referensi. Yang disebut ikut dikirim ke AI.</>}
+            </MentionHint>
             <Chips>
               {quickActions.map(action => (
                 <Chip
@@ -245,21 +285,48 @@ const SectionAssistantModal = ({
                 </Chip>
               ))}
             </Chips>
-            <Textarea
-              id={`section-assistant-instruction-${sectionId}`}
-              value={instruction}
-              onChange={setInstruction}
-              placeholder={isDraft
-                ? 'Contoh: tulis patofisiologi sesuai keluhan pada kasus, dalam 3 paragraf...'
-                : 'Contoh: ubah menjadi bahasa yang lebih ilmiah tanpa mengubah maknanya...'}
-              rows={3}
-              disabled={isGenerating}
-            />
+            <PromptBox>
+              {isMentionMenuOpen && (
+                <MentionMenu
+                  matches={mentionMatches}
+                  activeIndex={activeMention}
+                  onHover={setActiveMention}
+                  onPick={pickMention}
+                />
+              )}
+              <Textarea
+                id={`section-assistant-instruction-${sectionId}`}
+                value={instruction}
+                onChange={setInstruction}
+                onKeyDown={handleInstructionKeyDown}
+                placeholder={isDraft
+                  ? 'Contoh: tulis patofisiologi sesuai keluhan pada @Kasus PBL, dalam 3 paragraf...'
+                  : 'Contoh: ubah menjadi bahasa yang lebih ilmiah tanpa mengubah maknanya...'}
+                rows={3}
+                disabled={isGenerating}
+              />
+            </PromptBox>
 
             {isGenerating && <Loading text={isDraft ? 'Menulis draf...' : 'Menyusun revisi...'} />}
           </>
         )}
       </Modal>
+
+      <SourceSettingsModal
+        isOpen={sourceSettings.isOpen}
+        onClose={sourceSettings.close}
+        cancelLabel="Kembali"
+        draft={sourceSettings.draft}
+        setRecency={sourceSettings.setRecency}
+        setMaxSources={sourceSettings.setMaxSources}
+        domainInput={sourceSettings.domainInput}
+        setDomainInput={sourceSettings.setDomainInput}
+        addDomain={sourceSettings.addDomain}
+        removeDomain={sourceSettings.removeDomain}
+        isDomainFull={sourceSettings.isDomainFull}
+        isSaving={sourceSettings.isSaving}
+        onSave={sourceSettings.save}
+      />
 
       <ConfirmationModal
         isOpen={isConfirmingReplace}

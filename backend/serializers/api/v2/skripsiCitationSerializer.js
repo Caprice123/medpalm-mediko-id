@@ -52,16 +52,21 @@ export class SkripsiCitationV2Serializer {
   }
 
   /**
-   * The whole list, numbered the way the chosen style orders it — so the "3"
-   * in the panel is the same "3" the generated daftar pustaka prints.
+   * The whole list, in the order the chosen style prints it and numbered to
+   * match — so the "3" in the panel is the same "3" the generated daftar
+   * pustaka prints, and it is also the third row.
+   *
+   * Returned sorted rather than in saved order: Vancouver numbers by insertion,
+   * so the two agree there anyway, but APA and Harvard number alphabetically
+   * by author, and a list sorted by neither reads as a bug - rows numbered
+   * 5, 2, 9 down a column.
    */
   static serialize(records, style) {
     const citations = (records || []).map(record => this.toCitation(record))
-    const order = sortForStyle(citations, style).map(citation => citation.id)
+    const byId = new Map((records || []).map(record => [record.id, record]))
 
-    return (records || []).map(record => this.serializeOne(record, {
-      style,
-      number: order.indexOf(record.id) + 1,
-    }))
+    return sortForStyle(citations, style).map((citation, index) => (
+      this.serializeOne(byId.get(citation.id), { style, number: index + 1 })
+    ))
   }
 }

@@ -5,10 +5,11 @@ import { GetDiagramDetailService } from '#services/skripsi/getDiagramDetailServi
 import { UpdateDiagramService } from '#services/skripsi/updateDiagramService'
 import { CreateDiagramService } from '#services/skripsi/createDiagramService'
 import { ValidationError } from '#errors/validationError'
-import { GenerateSkripsiDiagramImageV2Service } from '#services/skripsi/v2/generateSkripsiDiagramImageV2Service'
-import { GetSkripsiDiagramImagesV2Service } from '#services/skripsi/v2/getSkripsiDiagramImagesV2Service'
-import { RerenderSkripsiDiagramV2Service } from '#services/skripsi/v2/rerenderSkripsiDiagramV2Service'
-import { SkripsiDiagramImageV2Serializer } from '#serializers/api/v2/skripsiDiagramImageSerializer'
+import { GenerateSkripsiDiagramV2Service } from '#services/skripsi/v2/generateSkripsiDiagramV2Service'
+import { GetSkripsiDiagramsV2Service } from '#services/skripsi/v2/getSkripsiDiagramsV2Service'
+import { SaveSkripsiDiagramV2Service } from '#services/skripsi/v2/saveSkripsiDiagramV2Service'
+import { CreateSkripsiDiagramV2Service } from '#services/skripsi/v2/createSkripsiDiagramV2Service'
+import { SkripsiDiagramV2Serializer } from '#serializers/api/v2/skripsiDiagramSerializer'
 
 // Diagram business logic is unchanged between V1 and V2 — the same services
 // answer both. What changes is the error handling: V1 wrapped each action in
@@ -94,38 +95,54 @@ class SkripsiDiagramsV2Controller {
     return res.status(200).json({ data: result })
   }
 
-  // The Diagram Builder generates a picture: the student describes what they
-  // want and gets a figure they can put straight into the report.
-  async generateImage(req, res) {
-    const diagram = await GenerateSkripsiDiagramImageV2Service.call({
+  // The Diagram Builder: the student describes a flow and gets a draw.io file
+  // laid out from it, which they then edit like any other document.
+  async generateDrawio(req, res) {
+    const diagram = await GenerateSkripsiDiagramV2Service.call({
       tabId: req.params.tabId,
       userId: req.user.id,
       description: req.body.description,
+      context: req.body.context,
+      // Sent from a diagram's own page: rebuild that one rather than adding
+      // another to the list.
+      diagramId: req.body.diagramId ?? null,
     })
 
-    return res.status(201).json({ data: SkripsiDiagramImageV2Serializer.serializeOne(diagram) })
+    return res.status(diagram.id && req.body.diagramId ? 200 : 201)
+      .json({ data: SkripsiDiagramV2Serializer.serializeOne(diagram) })
   }
 
-  // The student edited the diagram's code and wants it drawn again. In place:
-  // this is a correction to one diagram, not a new one.
-  async rerenderImage(req, res) {
-    const diagram = await RerenderSkripsiDiagramV2Service.call({
+  // The first autosave of a canvas the student started from nothing.
+  async createDrawio(req, res) {
+    const diagram = await CreateSkripsiDiagramV2Service.call({
+      tabId: req.params.tabId,
+      userId: req.user.id,
+      xml: req.body.xml,
+    })
+
+    return res.status(201).json({ data: SkripsiDiagramV2Serializer.serializeOne(diagram) })
+  }
+
+  // The student edited the diagram and closed the editor. In place: this is a
+  // correction to one diagram, not a new one.
+  async saveDrawio(req, res) {
+    const diagram = await SaveSkripsiDiagramV2Service.call({
       diagramId: req.params.diagramId,
       userId: req.user.id,
-      code: req.body.code,
+      xml: req.body.xml,
     })
 
-    return res.status(200).json({ data: SkripsiDiagramImageV2Serializer.serializeOne(diagram) })
+    return res.status(200).json({ data: SkripsiDiagramV2Serializer.serializeOne(diagram) })
   }
 
-  // Everything generated for this tab so far, newest first.
-  async images(req, res) {
-    const diagrams = await GetSkripsiDiagramImagesV2Service.call({
+  // Everything made for this tab so far, newest first.
+  async drawioList(req, res) {
+    const diagrams = await GetSkripsiDiagramsV2Service.call({
       tabId: req.params.tabId,
       userId: req.user.id,
     })
 
-    return res.status(200).json({ data: SkripsiDiagramImageV2Serializer.serialize(diagrams) })
+    return res.status(200).json({ data: SkripsiDiagramV2Serializer.serialize(diagrams) })
   }
 
   // The diagram builder autosaves its canvas into the tab's own content, so

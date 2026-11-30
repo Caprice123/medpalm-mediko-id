@@ -49,6 +49,7 @@ const SectionCard = memo(({
     closeReferencePicker,
     insertReference,
     resolveReference,
+    resolveCitation,
     openReference,
     assistRequest,
     requestAiEdit,
@@ -172,6 +173,7 @@ const SectionCard = memo(({
         uploadFolder="skripsi-editor"
         minHeight="180px"
         onAiEdit={requestAiEdit}
+        resolveCitation={resolveCitation}
         onPickReference={requestReference}
         resolveReference={resolveReference}
         onOpenReference={openReference}

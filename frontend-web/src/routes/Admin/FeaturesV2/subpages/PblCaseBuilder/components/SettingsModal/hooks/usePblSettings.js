@@ -21,6 +21,7 @@ const PBL_KEYS = [
   'pbl_ai_chat_prompt',
   'pbl_ai_chat_recency',
   'pbl_ai_chat_domains',
+  'pbl_ai_chat_max_sources',
   'pbl_ai_edit_enabled',
   'pbl_ai_edit_cost',
   'pbl_ai_edit_model',
@@ -32,7 +33,8 @@ const PBL_KEYS = [
   'pbl_searcher_max_results',
   'pbl_diagram_enabled',
   'pbl_diagram_cost',
-  'pbl_diagram_prompt',
+  'pbl_diagram_model',
+  'pbl_diagram_structure_prompt',
 ]
 
 const ALL_KEYS = [...FEATURE_KEYS, ...PBL_KEYS]
@@ -70,6 +72,7 @@ export const usePblSettings = (onClose) => {
       pbl_ai_chat_prompt: '',
       pbl_ai_chat_recency: '',
       pbl_ai_chat_domains: '',
+      pbl_ai_chat_max_sources: '8',
       pbl_ai_edit_enabled: true,
       pbl_ai_edit_cost: '0',
       pbl_ai_edit_model: 'gemini-2.5-flash',
@@ -81,7 +84,8 @@ export const usePblSettings = (onClose) => {
       pbl_searcher_max_results: '10',
       pbl_diagram_enabled: true,
       pbl_diagram_cost: '0',
-      pbl_diagram_prompt: '',
+      pbl_diagram_model: 'gemini-2.5-flash',
+      pbl_diagram_structure_prompt: '',
     },
     onSubmit: async (values) => {
       await dispatch(updateConstants({ ...values, ...toStrings(values) }, onClose))

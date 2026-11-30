@@ -6,6 +6,22 @@
 
 ---
 
+## Workflow Rules
+
+### Never run a build to verify changes
+Do **not** run `npm run build` / `vite build` (and don't suggest it as the check). The dev server is already running — the developer sees the result there faster than a full build finishes.
+
+To verify work without building:
+
+| Need | Do |
+|------|-----|
+| Frontend file is syntactically valid | `npx --no-install esbuild <file> --loader:.js=jsx --loader:.jsx=jsx --outfile=/dev/null` |
+| Backend module loads (imports resolve, no syntax error) | `node --input-type=module -e "await import('./path/to/file.js')"` — AI SDK clients read their key at module load, so prefix `PERPLEXITY_API_KEY=dummy GEMINI_API_KEY=dummy` |
+| Prisma schema is valid | `npx prisma validate` |
+| Route wiring is intact | import the router file as above |
+
+---
+
 ## Frontend Rules
 
 ### Always use common components — do not reinvent them

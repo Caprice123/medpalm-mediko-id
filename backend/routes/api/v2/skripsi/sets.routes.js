@@ -38,5 +38,6 @@ router.put('/:uniqueId/sections/reorder', section('reorder'))
 router.get('/:uniqueId/citations', citation('index'))
 router.post('/:uniqueId/citations', citation('create'))
 router.post('/:uniqueId/citations/generate', citation('generate'))
+router.put('/:uniqueId/citations/style', citation('updateStyle'))
 
 export default router

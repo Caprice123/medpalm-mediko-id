@@ -69,7 +69,7 @@ const initialState = {
   searchRaw: null,
   // What the AI Chat tab searches for the open report. Seeded from the admin
   // defaults by the server, then owned by the student.
-  chatSettings: { recency: '', domains: [], isCustomized: false, adminDefaults: null },
+  chatSettings: { recency: '', domains: [], maxSources: 8, isCustomized: false, adminDefaults: null },
 
   // The sources kept for the open report's daftar pustaka, each already
   // formatted by the server in `citationStyle` — the panel never formats a
@@ -138,10 +138,12 @@ const initialState = {
     isUpdatingCitation: false,
     isDeletingCitation: false,
     isGeneratingBibliography: false,
+    isSavingCitationStyle: false,
     isDeletingSection: false,
     isReorderingSections: false,
     isEditingTextWithAi: false,
     isAssistingSection: false,
+    isApplyingDraft: false,
     isFetchingAdminTemplates: false,
     isFetchingAdminTemplateDetail: false,
     isSavingTemplate: false,
@@ -152,7 +154,6 @@ const initialState = {
     isFetchingDiagrams: false,
     isSavingDiagram: false,
     isGeneratingDiagram: false,
-    isRerenderingDiagram: false,
     isUpdatingResearchSettings: false,
   },
 }

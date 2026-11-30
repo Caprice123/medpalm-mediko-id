@@ -5,7 +5,7 @@ import {
 } from 'react-icons/fa'
 import Button from '@components/common/Button'
 import Dropdown from '@components/common/Dropdown'
-import { actions } from '@store/skripsi/v2/reducer'
+import { changeCitationStyle } from '@store/skripsi/v2'
 import { useSetTitle } from './hooks/useSetTitle'
 import {
   TopBar as Bar,
@@ -86,14 +86,14 @@ const TopBar = memo(({
           <Dropdown
             options={styles}
             value={styles.find(option => option.value === style) || null}
-            onChange={(option) => dispatch(actions.setCitationStyle(option?.value || style))}
+            onChange={(option) => dispatch(changeCitationStyle(currentSet?.uniqueId, option?.value || style))}
             isClearable={false}
             usePortal
           />
         </StylePicker>
 
         <Button variant="outline" onClick={onOpenCitations}>
-          <FaQuoteRight /> Kumpulkan referensi{citationCount > 0 ? ` (${citationCount})` : ''}
+          <FaQuoteRight /> Referensi{citationCount > 0 ? ` (${citationCount})` : ''}
         </Button>
 
         <Button variant="secondary" onClick={onSave} disabled={!hasUnsavedChanges || isSaving}>

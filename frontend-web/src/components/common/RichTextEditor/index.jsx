@@ -27,6 +27,9 @@ import 'katex/dist/katex.min.css'
 // chosen reference is written into the text as a chip. `resolveReference` keeps
 // those chips named correctly as things are renamed or deleted, and
 // `onOpenReference` is what a click on one does.
+// `resolveCitation` does the same job for citation markers: given a citation
+// id it returns the marker in the report's current style, so switching from
+// Vancouver to APA rewrites every marker in the text without touching it.
 export default function RichTextEditor({
   value,
   onChange,
@@ -38,6 +41,7 @@ export default function RichTextEditor({
   onPickReference,
   resolveReference,
   onOpenReference,
+  resolveCitation,
 }) {
   const {
     editor,
@@ -56,6 +60,7 @@ export default function RichTextEditor({
     onPickReference,
     resolveReference,
     onOpenReference,
+    resolveCitation,
   })
 
   if (!editor) return null

@@ -2,7 +2,7 @@ import prisma from '#prisma/client'
 import { BaseService } from '#services/baseService'
 import { NotFoundError } from '#errors/notFoundError'
 import attachmentService from '#services/attachment/attachmentService'
-import { unpackDiagramData } from '#services/skripsi/v2/generateSkripsiDiagramImageV2Service'
+import { unpackDiagramData } from '#services/skripsi/v2/archived/generateSkripsiDiagramImageV2Service'
 
 const DEFAULT_LIMIT = 20
 

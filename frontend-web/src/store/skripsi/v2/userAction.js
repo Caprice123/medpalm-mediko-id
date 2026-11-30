@@ -298,11 +298,11 @@ export const fetchChatSettings = (uniqueId) => async (dispatch) => {
   }
 }
 
-export const updateChatSettings = (uniqueId, { recency, domains }) => async (dispatch) => {
+export const updateChatSettings = (uniqueId, { recency, domains, maxSources }) => async (dispatch) => {
   try {
     dispatch(actions.setLoading({ key: 'isSavingChatSettings', value: true }))
 
-    const response = await putWithToken(`${chatBase}/sets/${uniqueId}/settings`, { recency, domains })
+    const response = await putWithToken(`${chatBase}/sets/${uniqueId}/settings`, { recency, domains, maxSources })
     dispatch(actions.setChatSettings(response.data.data))
 
     return response.data.data
@@ -371,6 +371,22 @@ export const deleteSetCitation = (uniqueId, citationId) => async (dispatch) => {
     await dispatch(fetchSetCitations(uniqueId))
   } finally {
     dispatch(actions.setLoading({ key: 'isDeletingCitation', value: false }))
+  }
+}
+
+// Picking a citation style changes what every marker in the report reads, so
+// it is stored at once and the list is re-read: the panel's entries and every
+// marker in every open editor come back formatted in the new style. The daftar
+// pustaka section is left alone on purpose - it can hold text the student wrote
+// by hand, and "Kumpulkan referensi" is what rewrites it.
+export const changeCitationStyle = (uniqueId, style) => async (dispatch) => {
+  try {
+    dispatch(actions.setLoading({ key: 'isSavingCitationStyle', value: true }))
+
+    await putWithToken(`${base}/sets/${uniqueId}/citations/style`, { style })
+    await dispatch(fetchSetCitations(uniqueId))
+  } finally {
+    dispatch(actions.setLoading({ key: 'isSavingCitationStyle', value: false }))
   }
 }
 
@@ -556,7 +572,7 @@ export const reorderSetSections = (uniqueId, sectionIds) => async (dispatch, get
 // The result is returned to the caller rather than stored: nothing is written
 // until the student accepts it, and then it is written as an ordinary content
 // edit and picked up by the section's own autosave.
-export const requestSectionAssist = (sectionId, { mode, selectedText = '', instruction = '', context }) => async (dispatch, getState) => {
+export const requestSectionAssist = (sectionId, { mode, selectedText = '', instruction = '', context, mentions }) => async (dispatch) => {
   try {
     dispatch(actions.setLoading({ key: 'isAssistingSection', value: true }))
 
@@ -565,14 +581,30 @@ export const requestSectionAssist = (sectionId, { mode, selectedText = '', instr
       selectedText,
       instruction,
       context,
+      // What the student pointed at with "@". The whole-report run has no
+      // prompt box and sends `context` instead, which is why both travel.
+      mentions,
     })
 
+    // Nothing to re-read here: a generated draft's sources are not saved yet.
+    // They are kept only if the student uses the draft, by applySectionDraft.
+    return response.data.data
+  } finally {
+    dispatch(actions.setLoading({ key: 'isAssistingSection', value: false }))
+  }
+}
+
+// The student kept the draft. The server saves its sources into this report's
+// reference list, renumbers the draft's [1] [2] to their positions there, and
+// hands back the HTML the editor should actually insert — so the Referensi
+// panel is re-read afterwards rather than being left behind the document.
+export const applySectionDraft = (sectionId, { html, sources = [] }) => async (dispatch, getState) => {
+  try {
+    dispatch(actions.setLoading({ key: 'isApplyingDraft', value: true }))
+
+    const response = await postWithToken(`${base}/sections/${sectionId}/assist/apply`, { html, sources })
     const result = response.data.data
 
-    // A draft is written with sources, and the server has already kept them in
-    // the report's reference list so the [n] it numbered against is the [n] the
-    // daftar pustaka will print. Re-reading is what stops the Referensi panel
-    // from showing a list the draft is already ahead of.
     const uniqueId = getState().skripsiV2.currentSet?.uniqueId
     if (uniqueId && result?.sources?.length > 0) {
       await dispatch(fetchSetCitations(uniqueId))
@@ -580,9 +612,10 @@ export const requestSectionAssist = (sectionId, { mode, selectedText = '', instr
 
     return result
   } finally {
-    dispatch(actions.setLoading({ key: 'isAssistingSection', value: false }))
+    dispatch(actions.setLoading({ key: 'isApplyingDraft', value: false }))
   }
 }
+
 
 // ============= Generate sekaligus =============
 
@@ -628,7 +661,7 @@ export const generateReportSections = () => async (dispatch, getState) => {
       try {
         // The same call the ✨ on a single card makes - a run is that request
         // repeated, not a second way of asking for the same thing.
-        const { result } = await dispatch(requestSectionAssist(section.id, {
+        const { result, sources } = await dispatch(requestSectionAssist(section.id, {
           mode: 'draft',
           instruction: GENERATE_INSTRUCTION,
           context: GENERATE_CONTEXT,
@@ -636,16 +669,25 @@ export const generateReportSections = () => async (dispatch, getState) => {
 
         if (!result) throw new Error('Jawaban AI kosong')
 
+        // This run keeps every draft it writes, so each one is an apply like
+        // any other: generating does not touch the reference list, and without
+        // this the sources the section cites would be dropped and its [1] [2]
+        // left pointing at nothing.
+        const applied = sources?.length > 0
+          ? await dispatch(applySectionDraft(section.id, { html: result, sources }))
+          : null
+        const content = applied?.result || result
+
         // Saved rather than handed to the editor as a draft: the student is
         // watching this happen and may close the page the moment it looks
         // done, so nothing may be left sitting in an unsaved buffer.
-        const saved = await dispatch(updateSetSection(section.id, { content: result }))
+        const saved = await dispatch(updateSetSection(section.id, { content }))
 
         // And then announced as an outside change. A card freezes its editor's
         // content at mount and only takes a new copy when `contentRevision`
         // moves - without this the text is on the server and in the store but
         // not on the screen, which is the one thing this whole run is for.
-        dispatch(actions.replaceSectionContent(saved || { id: section.id, content: result }))
+        dispatch(actions.replaceSectionContent(saved || { id: section.id, content }))
 
         dispatch(actions.setGenerationSectionStatus({ sectionId: section.id, status: 'done' }))
       } catch (error) {
@@ -891,43 +933,71 @@ export const stopStreaming = (tabId) => async (dispatch, getState) => {
 
 // ============= Diagram builder =============
 
-// The builder generates a picture from a description. Gemini draws it, the
-// server stores it as a blob, and what comes back is a diagram row with a URL.
-export const generateDiagramImage = (tabId, description) => async (dispatch) => {
+// The builder asks AI for the boxes and arrows, and the server lays them out
+// into a draw.io file. What comes back is that file — not a picture of it.
+//
+// With a `diagramId` the server rebuilds that diagram instead of adding one,
+// so the list gets a replacement rather than a near-duplicate — which is the
+// difference between "Generate ulang" inside a diagram and "Buat baru" on the
+// list.
+export const generateDiagram = (tabId, { description, context, diagramId = null }) => async (dispatch) => {
   try {
     dispatch(actions.setLoading({ key: 'isGeneratingDiagram', value: true }))
 
-    const response = await postWithToken(`${diagramBase}/tabs/${tabId}/images`, { description })
-    dispatch(actions.addDiagram({ tabId, diagram: response.data.data }))
+    const response = await postWithToken(`${diagramBase}/tabs/${tabId}/drawio`, {
+      description,
+      context,
+      diagramId,
+    })
 
-    return response.data.data
+    const diagram = response.data.data
+    dispatch(diagramId
+      ? actions.replaceDiagram({ tabId, diagram })
+      : actions.addDiagram({ tabId, diagram }))
+
+    return diagram
   } finally {
     dispatch(actions.setLoading({ key: 'isGeneratingDiagram', value: false }))
   }
 }
 
-// The student edited the diagram's code. Eraser draws it again and the card is
-// replaced in place — the picture and the code box must never disagree, which
-// is why the server's version of the code is what comes back.
-export const rerenderDiagramImage = (tabId, diagramId, code) => async (dispatch) => {
+// The student drew on the empty canvas instead of generating. The first
+// autosave has no row to update, so it creates one — same loading flag, since
+// what the student sees either way is "Menyimpan...".
+export const createBlankDiagram = (tabId, xml) => async (dispatch) => {
   try {
-    dispatch(actions.setLoading({ key: 'isRerenderingDiagram', value: true }))
+    dispatch(actions.setLoading({ key: 'isSavingDiagram', value: true }))
 
-    const response = await putWithToken(`${diagramBase}/images/${diagramId}`, { code })
+    const response = await postWithToken(`${diagramBase}/tabs/${tabId}/drawio/blank`, { xml })
+    dispatch(actions.addDiagram({ tabId, diagram: response.data.data }))
+
+    return response.data.data
+  } finally {
+    dispatch(actions.setLoading({ key: 'isSavingDiagram', value: false }))
+  }
+}
+
+// The student edited the diagram in draw.io and saved. The row is replaced in
+// place: this is the same diagram after a correction, not a second one.
+export const saveDiagram = (tabId, diagramId, xml) => async (dispatch) => {
+  try {
+    dispatch(actions.setLoading({ key: 'isSavingDiagram', value: true }))
+
+    const response = await putWithToken(`${diagramBase}/drawio/${diagramId}`, { xml })
     dispatch(actions.replaceDiagram({ tabId, diagram: response.data.data }))
 
     return response.data.data
   } finally {
-    dispatch(actions.setLoading({ key: 'isRerenderingDiagram', value: false }))
+    dispatch(actions.setLoading({ key: 'isSavingDiagram', value: false }))
   }
 }
 
-// Everything generated for this tab so far, newest first.
-export const fetchDiagramImages = (tabId) => async (dispatch) => {
+// Everything made for this tab so far, newest first, each with its file.
+export const fetchDiagrams = (tabId) => async (dispatch) => {
   try {
     dispatch(actions.setLoading({ key: 'isFetchingDiagrams', value: true }))
 
-    const response = await getWithToken(`${diagramBase}/tabs/${tabId}/images`)
+    const response = await getWithToken(`${diagramBase}/tabs/${tabId}/drawio`)
     dispatch(actions.setDiagrams({ tabId, diagrams: response.data.data || [] }))
 
     return response.data.data

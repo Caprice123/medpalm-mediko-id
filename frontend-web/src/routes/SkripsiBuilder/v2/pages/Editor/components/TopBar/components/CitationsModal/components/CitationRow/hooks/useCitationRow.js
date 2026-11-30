@@ -49,11 +49,29 @@ export const useCitationRow = ({ citation }) => {
     setDraft(prev => ({ ...prev, [field]: value }))
   }
 
+  // Two flavours on purpose. Pasted into a section, the HTML parses back into
+  // a citation node that keeps following the report's style - switch from
+  // Vancouver to APA and "[3]" becomes "(Smith, 2019)" on its own. Pasted
+  // anywhere else, or in a browser without ClipboardItem, the plain marker is
+  // what lands, which is what this button did before.
   const copyMarker = async () => {
     if (!citation.marker) return
 
+    const escaped = citation.marker
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+    const html = `<span data-citation-id="${citation.id}">${escaped}</span>`
+
     try {
-      await navigator.clipboard.writeText(citation.marker)
+      if (typeof ClipboardItem === 'function' && navigator.clipboard?.write) {
+        await navigator.clipboard.write([new ClipboardItem({
+          'text/html': new Blob([html], { type: 'text/html' }),
+          'text/plain': new Blob([citation.marker], { type: 'text/plain' }),
+        })])
+      } else {
+        await navigator.clipboard.writeText(citation.marker)
+      }
 
       setIsCopied(true)
       clearTimeout(timerRef.current)

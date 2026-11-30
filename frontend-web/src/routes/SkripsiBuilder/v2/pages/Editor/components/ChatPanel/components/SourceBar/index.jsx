@@ -1,7 +1,7 @@
 import { FaSlidersH } from 'react-icons/fa'
 import { BarLabel, Summary, EditHint } from '../ContextBar/ContextBar.styles'
-import SourceModal from './components/SourceModal'
-import { useSourceBar } from './hooks/useSourceBar'
+import SourceSettingsModal from '../../../SourceSettingsModal'
+import { useSourceSettings } from '../../../SourceSettingsModal/hooks/useSourceSettings'
 import { Bar } from './SourceBar.styles'
 
 // What the chat is allowed to search, shown next to what it is allowed to read.
@@ -12,10 +12,10 @@ import { Bar } from './SourceBar.styles'
 // not been changed.
 const SourceBar = ({ uniqueId }) => {
   const {
-    isOpen, open, close, draft, setRecency,
+    isOpen, open, close, draft, setRecency, setMaxSources,
     domainInput, setDomainInput, addDomain, removeDomain, isDomainFull,
     summary, isSaving, save,
-  } = useSourceBar(uniqueId)
+  } = useSourceSettings(uniqueId)
 
   return (
     <>
@@ -25,11 +25,12 @@ const SourceBar = ({ uniqueId }) => {
         <EditHint><FaSlidersH /> Atur</EditHint>
       </Bar>
 
-      <SourceModal
+      <SourceSettingsModal
         isOpen={isOpen}
         onClose={close}
         draft={draft}
         setRecency={setRecency}
+        setMaxSources={setMaxSources}
         domainInput={domainInput}
         setDomainInput={setDomainInput}
         addDomain={addDomain}
