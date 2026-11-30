@@ -3,7 +3,7 @@ import { useDispatch, useSelector, shallowEqual } from 'react-redux'
 import { requestSectionAssist } from '@store/skripsi/v2'
 import { actions as commonActions } from '@store/common/reducer'
 import { wordDiff, hasChanges } from '../utils/wordDiff'
-import { findMentionQuery, insertMention, matchesMentionQuery } from '../utils/mentions'
+import { useMentions, buildMentionOptions } from '../../../../../../../hooks/useMentions'
 import { useSourceSettings } from '../../../../../../SourceSettingsModal/hooks/useSourceSettings'
 
 // The quick actions. Pressing one writes its wording into the prompt box, so
@@ -62,14 +62,6 @@ export const useSectionAssistantModal = ({
   // itself. They are not in the report's reference list yet and must not be
   // shown as if they were — that happens when the draft is applied.
   const [sources, setSources] = useState([])
-  // The "@" query being typed, or null when the menu is closed.
-  const [mentionQuery, setMentionQuery] = useState(null)
-  const [activeMention, setActiveMention] = useState(0)
-  // Mirrored in a ref because the common Textarea is memoised on its value: an
-  // arrow key moves the highlight without changing the text, so the onKeyDown
-  // the textarea is still holding closes over a stale index. The ref is what
-  // Enter reads, so it picks the row that is actually highlighted.
-  const activeMentionRef = useRef(0)
   // 'changes' marks what the model altered; 'clean' is the revision as it
   // would land in the document. The marked view is the default because the
   // question a student has in front of a revision is "what did it change".
@@ -85,10 +77,18 @@ export const useSectionAssistantModal = ({
   // load.
   const sourceSettings = useSourceSettings(uniqueId, { enabled: isOpen && isDraft })
 
-  const moveActiveMention = (index) => {
-    activeMentionRef.current = index
-    setActiveMention(index)
-  }
+  const mentionOptions = useMemo(() => buildMentionOptions({
+    hasCase,
+    hasCitations,
+    sections,
+    // Draft mode only. A draft's sources are numbered 1..n and renumbered when
+    // it is applied, so a marker the model copied out of the existing
+    // reference list would point at one of the draft's own sources instead.
+    allowCitations: !isDraft,
+    currentSectionId: sectionId,
+  }), [hasCase, hasCitations, isDraft, sections, sectionId])
+
+  const mention = useMentions({ options: mentionOptions, text: instruction, setText: setInstruction })
 
   // A reopened modal starts clean rather than showing the previous selection's
   // revision next to a new one.
@@ -98,115 +98,14 @@ export const useSectionAssistantModal = ({
     setInstruction('')
     setResult('')
     setSources([])
-    setMentionQuery(null)
-    moveActiveMention(0)
+    mention.close()
     setRevisionView('changes')
     setIsConfirmingReplace(false)
   }, [isOpen, mode, sectionId])
 
-  // Everything a student may point at, in the order the menu lists it.
-  const mentionOptions = useMemo(() => {
-    const options = []
-
-    if (hasCase) options.push({ type: 'case', label: 'Kasus PBL', kind: 'kasus', sectionId: null })
-
-    // Rewrite only. A draft's sources are numbered 1..n and renumbered when it
-    // is applied, so a marker the model copied out of the existing reference
-    // list would be rewritten to point at one of the draft's own sources
-    // instead — the wrong paper, silently.
-    if (hasCitations && !isDraft) {
-      options.push({ type: 'citations', label: 'Daftar referensi', kind: 'referensi', sectionId: null })
-    }
-
-    for (const section of sections) {
-      if (!section.title) continue
-
-      options.push({
-        type: 'section',
-        label: section.title,
-        sectionId: section.id,
-        kind: section.id === sectionId ? 'bagian ini' : 'bagian',
-      })
-    }
-
-    return options
-  }, [hasCase, hasCitations, isDraft, sections, sectionId])
-
-  // Read back out of the prompt rather than kept in a list of its own: deleting
-  // "@2.2 Tinjauan Pustaka" from the sentence has to detach it too.
-  //
-  // shortcut: two sections sharing a title attach together, since the text says
-  // the title and not which one. Rename one, or carry ids in the text, if that
-  // ever bites.
-  const mentions = useMemo(
-    () => mentionOptions.filter(option => instruction.includes(`@${option.label}`)),
-    [mentionOptions, instruction],
-  )
-
-  const mentionMatches = useMemo(() => (
-    mentionQuery === null
-      ? []
-      : mentionOptions.filter(option => matchesMentionQuery(option.label, mentionQuery))
-  ), [mentionQuery, mentionOptions])
-
-  // Typing is what opens and closes the menu: the query is whatever trails the
-  // last "@", and null means there is none.
-  const writeInstruction = (value) => {
-    setInstruction(value)
-    setMentionQuery(findMentionQuery(value))
-    moveActiveMention(0)
-  }
-
   // A chip replaces whatever is in the box rather than appending to it: two
   // quick actions at once contradict each other more often than they combine.
-  const applyQuickAction = (text) => writeInstruction(text)
-
-  // Picking from the menu closes it rather than re-reading the text: the label
-  // just inserted would otherwise be read back as a query that matches itself.
-  const pickMention = (option) => {
-    setInstruction(insertMention(instruction, option.label))
-    setMentionQuery(null)
-    moveActiveMention(0)
-  }
-
-  // The chip row, for a student who would rather not type "@" at all. Clicking
-  // an attached one takes it back out of the sentence.
-  const toggleMention = (option) => {
-    const token = `@${option.label}`
-
-    // Written straight into the box rather than through writeInstruction: the
-    // text now ends in "@Label ", which reads back as a mention query and would
-    // pop the menu open on top of the chip that was just clicked.
-    setInstruction(instruction.includes(token)
-      ? instruction.split(token).join('').replace(/ {2,}/g, ' ').trim()
-      : (instruction ? `${instruction.trimEnd()} ${token} ` : `${token} `))
-
-    setMentionQuery(null)
-    moveActiveMention(0)
-  }
-
-  const handleInstructionKeyDown = (event) => {
-    if (mentionQuery === null) return
-
-    if (event.key === 'Escape') {
-      setMentionQuery(null)
-      return
-    }
-
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault()
-      if (mentionMatches.length === 0) return
-
-      const step = event.key === 'ArrowDown' ? 1 : mentionMatches.length - 1
-      moveActiveMention((activeMentionRef.current + step) % mentionMatches.length)
-      return
-    }
-
-    if ((event.key === 'Enter' || event.key === 'Tab') && mentionMatches.length > 0) {
-      event.preventDefault()
-      pickMention(mentionMatches[Math.min(activeMentionRef.current, mentionMatches.length - 1)])
-    }
-  }
+  const applyQuickAction = (text) => mention.write(text)
 
   const handleGenerate = async () => {
     if (!instruction.trim()) {
@@ -218,7 +117,7 @@ export const useSectionAssistantModal = ({
       mode,
       selectedText,
       instruction: instruction.trim(),
-      mentions: mentions.map(({ type, label, sectionId: id }) => ({ type, label, sectionId: id })),
+      mentions: mention.payload,
       // This section travels as `section` rather than as a mention: it is the
       // one being worked on, so the server resolves it from the request and the
       // student never has to name it.
@@ -259,16 +158,10 @@ export const useSectionAssistantModal = ({
     instruction,
     quickActions: mode === 'rewrite' ? REWRITE_ACTIONS : DRAFT_ACTIONS,
     applyQuickAction,
-    setInstruction: (event) => writeInstruction(event.target.value),
-    handleInstructionKeyDown,
+    setInstruction: (event) => mention.write(event.target.value),
+    handleInstructionKeyDown: mention.handleKeyDown,
     mentionOptions,
-    mentions,
-    mentionMatches,
-    isMentionMenuOpen: mentionQuery !== null,
-    activeMention,
-    setActiveMention: moveActiveMention,
-    pickMention,
-    toggleMention,
+    mention,
     result,
     sources,
     revisionView,

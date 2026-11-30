@@ -52,6 +52,7 @@ export const streamMessage = async ({
   content,
   modeType,
   context,
+  mentions,
   dispatch,
   getState,
   optimisticUserId,
@@ -189,7 +190,7 @@ export const streamMessage = async ({
     const response = await fetch(route, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
-      body: JSON.stringify({ message: content, modeType, context }),
+      body: JSON.stringify({ message: content, modeType, context, mentions }),
       signal: abortController?.signal,
     })
 

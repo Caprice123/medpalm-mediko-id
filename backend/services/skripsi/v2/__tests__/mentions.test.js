@@ -1,5 +1,5 @@
 import { describe, it, expect } from '@jest/globals'
-import { normalizeMentions, replaceMentions, selectionFromMentions } from '#services/skripsi/v2/sectionAssistantV2Service'
+import { normalizeMentions, replaceMentions, selectionFromMentions } from '#services/skripsi/v2/skripsiMentionsV2'
 
 // The "@" menu replaced the context picker, so these two functions are now the
 // only thing deciding what the model is given and what it thinks the student

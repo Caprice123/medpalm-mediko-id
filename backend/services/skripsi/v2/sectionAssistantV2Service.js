@@ -7,7 +7,8 @@ import { RouterUtils } from '#utils/aiUtils/routerUtils'
 import { GetConstantsService } from '#services/constant/getConstantsService'
 import { checkAccessAndDeductCredit } from '#services/shared/checkAccessAndDeductCreditService'
 import { findOwnedSection } from '#services/skripsi/v2/skripsiSetOwnership'
-import { buildReportContext, normalizeContextSelection } from '#services/skripsi/v2/skripsiReportContextV2'
+import { buildReportContext } from '#services/skripsi/v2/skripsiReportContextV2'
+import { resolveMentions } from '#services/skripsi/v2/skripsiMentionsV2'
 import { GetSkripsiChatSettingsV2Service } from '#services/skripsi/v2/chatSettingsV2Service'
 import { CreateSkripsiCitationV2Service } from '#services/skripsi/v2/citations/createSkripsiCitationV2Service'
 import { resolveCitationMetadata } from '#services/skripsi/v2/citations/citationMetadata'
@@ -30,8 +31,6 @@ export const ASSISTANT_MODES = ['rewrite', 'draft']
 // same words the context block uses to title that piece - without that the
 // model reads a literal "@2.2 Tinjauan Pustaka" and has to guess which of the
 // blocks below it names.
-export const MENTION_TYPES = ['case', 'citations', 'section']
-const MAX_MENTIONS = 20
 
 // Shared by both modes: the rules that protect what a student already has.
 const COMMON_RULES = [
@@ -146,33 +145,19 @@ export class SectionAssistantV2Service extends BaseService {
     // The assistant modal sends `mentions` (what the student wrote with "@");
     // the generate-the-whole-report run still sends a plain `context`, which is
     // not typed by anyone and has no labels to rewrite.
-    const mentionList = normalizeMentions(mentions)
-    const selection = normalizeContextSelection(
-      mentionList ? selectionFromMentions(mentionList) : (context || {}),
-    )
+    const resolved = await resolveMentions({
+      setId: set.id,
+      instruction: customInstruction,
+      mentions,
+      context,
+    })
+    const selection = resolved.selection
 
     // The section being worked on is the one piece of context the client never
     // has to name: it is resolved from the request instead. In rewrite mode it
     // is what the surrounding paragraphs are, so the revision matches the voice
     // around it.
     const includeOwnSection = context?.section === true
-
-    // The titles come from the database rather than from the labels the client
-    // sent, and the `set_id` here is also what stops a mention naming a section
-    // in someone else's report: a foreign id simply resolves to no title.
-    const sectionTitles = new Map()
-    if (selection.sectionIds.length > 0) {
-      const rows = await prisma.skripsi_sections.findMany({
-        where: { set_id: set.id, id: { in: selection.sectionIds } },
-        select: { id: true, title: true },
-      })
-
-      for (const row of rows) sectionTitles.set(row.id, row.title)
-    }
-
-    const resolvedInstruction = mentionList
-      ? replaceMentions(customInstruction, mentionList, sectionTitles)
-      : customInstruction
 
     const reportContext = await buildReportContext({
       set,
@@ -186,7 +171,7 @@ export class SectionAssistantV2Service extends BaseService {
       `Bagian yang sedang dikerjakan: ${section.title}`,
       '',
       'Instruksi mahasiswa:',
-      `- ${resolvedInstruction}`,
+      `- ${resolved.instruction}`,
       mode === 'rewrite' ? `\nTeks yang harus disunting:\n"""\n${text}\n"""` : '',
     ].filter(Boolean).join('\n')
 
@@ -274,73 +259,6 @@ export class SectionAssistantV2Service extends BaseService {
       sources,
     }
   }
-}
-
-/**
- * The mentions a client may send, normalised. `null` means the caller sent no
- * mentions field at all, which is how the generate-the-whole-report run keeps
- * its plain `context` - an empty array means "the student mentioned nothing".
- */
-export function normalizeMentions(raw) {
-  if (!Array.isArray(raw)) return null
-
-  const seen = new Set()
-  const mentions = []
-
-  for (const entry of raw.slice(0, MAX_MENTIONS)) {
-    const type = String(entry?.type ?? '')
-    const label = String(entry?.label ?? '').trim()
-
-    if (!MENTION_TYPES.includes(type) || !label) continue
-
-    const sectionId = type === 'section' ? Number(entry?.sectionId) : null
-    if (type === 'section' && !Number.isInteger(sectionId)) continue
-
-    const key = `${type}:${sectionId ?? ''}`
-    if (seen.has(key)) continue
-
-    seen.add(key)
-    mentions.push({ type, label, sectionId })
-  }
-
-  return mentions
-}
-
-export const selectionFromMentions = (mentions) => ({
-  case: mentions.some(mention => mention.type === 'case'),
-  citations: mentions.some(mention => mention.type === 'citations'),
-  sectionIds: mentions
-    .filter(mention => mention.type === 'section')
-    .map(mention => mention.sectionId),
-})
-
-/**
- * Rewrites every "@label" the student typed into the words the context block
- * uses for that piece.
- *
- * Longest label first, because one section's whole title can be the start of
- * another's: replacing "@2.2" before "@2.2 Tinjauan Pustaka" would leave the
- * rest of the title dangling. Matched by split/join rather than a regex, since
- * a title may contain regex metacharacters and does not need escaping this way.
- */
-export function replaceMentions(instruction, mentions, sectionTitles = new Map()) {
-  return [...mentions]
-    .sort((left, right) => right.label.length - left.label.length)
-    .reduce(
-      (text, mention) => text.split(`@${mention.label}`).join(mentionPhrase(mention, sectionTitles)),
-      String(instruction ?? ''),
-    )
-}
-
-function mentionPhrase(mention, sectionTitles) {
-  if (mention.type === 'case') return 'Kasus PBL'
-  if (mention.type === 'citations') return 'daftar referensi laporan'
-
-  const title = sectionTitles.get(mention.sectionId)
-
-  // A section that no longer exists keeps the student's own words, "@" and all,
-  // rather than being quietly reworded into a sentence that now names nothing.
-  return title ? `bagian "${title}"` : `@${mention.label}`
 }
 
 // Models wrap prose in a fence often enough to be worth undoing here rather

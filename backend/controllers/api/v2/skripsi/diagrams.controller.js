@@ -103,6 +103,7 @@ class SkripsiDiagramsV2Controller {
       userId: req.user.id,
       description: req.body.description,
       context: req.body.context,
+      mentions: req.body.mentions ?? null,
       // Sent from a diagram's own page: rebuild that one rather than adding
       // another to the list.
       diagramId: req.body.diagramId ?? null,

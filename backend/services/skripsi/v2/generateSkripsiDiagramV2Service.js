@@ -7,7 +7,8 @@ import { GetConstantsService } from '#services/constant/getConstantsService'
 import { checkAccessAndDeductCredit } from '#services/shared/checkAccessAndDeductCreditService'
 import { normalizeDiagramStructure } from '#utils/diagram/normalizeStructure'
 import { buildDrawioXml } from '#utils/diagram/mxgraph'
-import { buildReportContext, normalizeContextSelection } from '#services/skripsi/v2/skripsiReportContextV2'
+import { buildReportContext } from '#services/skripsi/v2/skripsiReportContextV2'
+import { resolveMentions } from '#services/skripsi/v2/skripsiMentionsV2'
 
 const MAX_PROMPT_LENGTH = 1000
 const PROMPT_PLACEHOLDER = '{{deskripsi}}'
@@ -58,7 +59,7 @@ export class GenerateSkripsiDiagramV2Service extends BaseService {
   // ulang" from inside one diagram's own page: that diagram is rebuilt in
   // place, because the student is reworking this diagram, not collecting
   // another one beside it.
-  static async call({ tabId, userId, description, context = {}, diagramId = null }) {
+  static async call({ tabId, userId, description, context = {}, mentions = null, diagramId = null }) {
     const prompt = typeof description === 'string' ? description.trim() : ''
 
     if (!prompt) {
@@ -114,10 +115,19 @@ export class GenerateSkripsiDiagramV2Service extends BaseService {
       throw new ValidationError('Brief Diagram Builder belum diatur. Hubungi admin.')
     }
 
-    const brief = await this.withReportContext({
-      brief: applyTemplate(constants.pbl_diagram_structure_prompt, prompt),
-      set: tab.skripsi_set,
+    // "@2.1 Patofisiologi" in the prompt means both "send me that section"
+    // and "say it in words the model understands" - same as the draft modal.
+    const resolved = await resolveMentions({
+      setId: tab.skripsi_set.id,
+      instruction: prompt,
+      mentions,
       context,
+    })
+
+    const brief = await this.withReportContext({
+      brief: applyTemplate(constants.pbl_diagram_structure_prompt, resolved.instruction),
+      set: tab.skripsi_set,
+      selection: resolved.selection,
     })
 
     // The reply comes back as text and is parsed by normalizeDiagramStructure,
@@ -153,9 +163,7 @@ export class GenerateSkripsiDiagramV2Service extends BaseService {
   // Ticked boxes mean the student wants this diagram drawn from what the
   // report already says rather than from the sentence alone — the case text,
   // the sections they picked. Nothing ticked and the brief is sent untouched.
-  static async withReportContext({ brief, set, context }) {
-    const selection = normalizeContextSelection(context)
-
+  static async withReportContext({ brief, set, selection }) {
     const hasSelection = selection.includeCase
       || selection.includeCitations
       || selection.sectionIds.length > 0

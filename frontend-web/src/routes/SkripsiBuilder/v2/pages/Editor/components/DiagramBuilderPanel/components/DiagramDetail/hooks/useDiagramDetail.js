@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useDispatch, useSelector, shallowEqual } from 'react-redux'
 import { generateDiagram } from '@store/skripsi/v2'
 import { actions as commonActions } from '@store/common/reducer'
-
-const DEFAULT_CONTEXT = { case: false, citations: false }
+import { useMentions, buildMentionOptions } from '../../../../../hooks/useMentions'
 
 // The chips above the box. Each one is the opening of a sentence, not a
 // finished prompt: it lands in the textarea for the student to finish, because
@@ -38,9 +37,19 @@ export const useDiagramDetail = ({ tabId, diagram, onCreated }) => {
   const hasCitations = useSelector(state => state.skripsiV2.citations.length > 0)
 
   const [description, setDescription] = useState(diagram?.description || '')
-  const [context, setContext] = useState(DEFAULT_CONTEXT)
-  const [selectedSectionIds, setSelectedSectionIds] = useState([])
   const [isFullscreen, setIsFullscreen] = useState(false)
+
+  // Same "@" as the draft modal, and for the same reason: a diagram drawn from
+  // the case text or from a section the student already wrote beats one drawn
+  // from the model's general knowledge, and naming it mid-sentence is less
+  // work than ticking boxes in a drawer.
+  const mentionOptions = useMemo(() => buildMentionOptions({
+    hasCase,
+    hasCitations,
+    sections,
+  }), [hasCase, hasCitations, sections])
+
+  const mention = useMentions({ options: mentionOptions, text: description, setText: setDescription })
 
   // Opening a different diagram is a different page, not a re-render of this
   // one: its own prompt goes back in the box.
@@ -55,20 +64,12 @@ export const useDiagramDetail = ({ tabId, diagram, onCreated }) => {
   // An opening chip goes in front of whatever is typed, so picking one after
   // writing the topic keeps the topic; a tail chip goes after it, which is the
   // only place "dari ... sampai ..." makes sense.
-  const applyQuickPrompt = ({ text, append }) => setDescription((prev) => {
-    const current = prev.trim()
+  const applyQuickPrompt = ({ text, append }) => {
+    const current = description.trim()
 
-    if (append) return current ? `${current}${text}` : text.replace(/^,\s*/, '')
-    return current ? `${text}${current}` : text
-  })
-
-  const toggleContext = (key) => setContext(prev => ({ ...prev, [key]: !prev[key] }))
-
-  const toggleSection = (sectionId) => setSelectedSectionIds(prev => (
-    prev.includes(sectionId)
-      ? prev.filter(id => id !== sectionId)
-      : [...prev, sectionId]
-  ))
+    if (append) mention.write(current ? `${current}${text}` : text.replace(/^,\s*/, ''))
+    else mention.write(current ? `${text}${current}` : text)
+  }
 
   const handleGenerate = async () => {
     if (!description.trim()) {
@@ -78,7 +79,9 @@ export const useDiagramDetail = ({ tabId, diagram, onCreated }) => {
 
     const saved = await dispatch(generateDiagram(tabId, {
       description: description.trim(),
-      context: { ...context, sectionIds: selectedSectionIds },
+      // What the student named with "@". The backend maps it back to the
+      // sections themselves and spells the labels out in the brief.
+      mentions: mention.payload,
       // Absent on a new diagram, which is what makes the server create one.
       diagramId: diagram?.id ?? null,
     }))
@@ -88,15 +91,10 @@ export const useDiagramDetail = ({ tabId, diagram, onCreated }) => {
 
   return {
     description,
-    setDescription: (event) => setDescription(event.target.value),
+    setDescription: (event) => mention.write(event.target.value),
+    handleDescriptionKeyDown: mention.handleKeyDown,
     applyQuickPrompt,
-    context,
-    sections,
-    hasCase,
-    hasCitations,
-    selectedSectionIds,
-    toggleContext,
-    toggleSection,
+    mention,
     canGenerate: Boolean(tabId && description.trim()),
     handleGenerate,
     isFullscreen,

@@ -7,7 +7,6 @@ import { SkripsiAIService } from '#services/skripsi/ai/skripsiAIService'
 import { SkripsiResearchV2Handler } from '#services/skripsi/handlers/skripsiResearchV2Handler'
 import { SkripsiResearchRegistryV2 } from '#services/skripsi/v2/skripsiResearchRegistryV2'
 import { NormalChatV2Service } from '#services/skripsi/v2/normalChatV2Service'
-import { normalizeContextSelection } from '#services/skripsi/v2/skripsiReportContextV2'
 import { GetConstantsService } from '#services/constant/getConstantsService'
 import { checkAccessAndDeductCredit } from '#services/shared/checkAccessAndDeductCreditService'
 import { V2_CHAT_TAB_MODE_TYPES, legacyTabTypeFor } from '#services/skripsi/v2/skripsiTabsV2'
@@ -24,7 +23,7 @@ import { V2_CHAT_TAB_MODE_TYPES, legacyTabTypeFor } from '#services/skripsi/v2/s
 // handling and abort behaviour keep exactly one implementation. V1's own
 // `call()` is untouched and still serves /api/v1/skripsi.
 export class SendMessageV2Service extends BaseService {
-  static async call({ tabId, userId, message, modeType = 'validated', context = null, onStream, onComplete, onError, checkClientConnected, streamAbortSignal }) {
+  static async call({ tabId, userId, message, modeType = 'validated', context = null, mentions = null, onStream, onComplete, onError, checkClientConnected, streamAbortSignal }) {
     const trimmed = typeof message === 'string' ? message.trim() : ''
     if (!trimmed) {
       throw new ValidationError('Pesan wajib diisi')
@@ -138,8 +137,13 @@ export class SendMessageV2Service extends BaseService {
           // tables by its numeric id; both are needed downstream.
           setUniqueId: tab.skripsi_set.unique_id,
           userId,
+          // The student's own words are what was stored as their message a
+          // moment ago, "@" and all. What the model is given is the same
+          // sentence with those labels spelled out - resolved inside the chat
+          // service, which is also where the report context is assembled.
           message: trimmed,
-          context: normalizeContextSelection(context || {}),
+          context,
+          mentions,
         })
         : await SkripsiAIService.call({
           tabId,

@@ -41,26 +41,10 @@ export const Hint = styled.p`
 // The checklist collapses by default: most diagrams are drawn from the
 // sentence alone, and an always-open list of every section pushes the editor
 // off the screen.
-export const ContextToggle = styled.button`
-  align-self: flex-start;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--color-brand-blue);
-  font-size: 0.75rem;
-  font-weight: 600;
-  cursor: pointer;
-
-  &:hover {
-    text-decoration: underline;
-  }
-`
-
-export const ContextBox = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  padding-top: 0.25rem;
+// The menu "@" opens is absolutely positioned against this, so the textarea
+// keeps its place in the column while the list floats over what is below it.
+export const PromptBox = styled.div`
+  position: relative;
 `
 
 export const QuickPrompts = styled.div`

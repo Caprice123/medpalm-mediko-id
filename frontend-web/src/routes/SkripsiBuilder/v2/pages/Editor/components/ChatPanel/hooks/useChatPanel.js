@@ -79,10 +79,11 @@ export const useChatPanel = (tab) => {
     }
   }, [tabId, paging.hasMore, isLoadingOlder, isFetchingMessages, dispatch])
 
-  const handleSend = useCallback((content) => {
+  // `mentions` is what the composer read out of the "@" the student typed.
+  const handleSend = useCallback((content, mentions = []) => {
     if (!tabId || !content) return
 
-    return dispatch(sendMessage(tabId, content))
+    return dispatch(sendMessage(tabId, content, { mentions }))
   }, [tabId, dispatch])
 
   const handleStop = useCallback(() => {

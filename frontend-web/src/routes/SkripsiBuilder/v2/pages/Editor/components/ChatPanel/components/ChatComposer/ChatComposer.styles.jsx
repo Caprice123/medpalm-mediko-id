@@ -13,6 +13,9 @@ export const ChatInputArea = styled.div`
 export const ChatInputWrapper = styled.div`
   display: flex;
   gap: 8px;
+  /* The "@" menu is positioned against this, so it floats above the thread
+     instead of pushing the composer down the panel. */
+  position: relative;
 
   @media (max-width: 768px) {
     gap: 0.5rem;

@@ -7,7 +7,7 @@ import Loading from '@components/common/Loading'
 import ConfirmationModal from '@components/common/ConfirmationModal'
 import RichTextViewer from '@components/common/RichTextViewer'
 import SourceSettingsModal from '../../../../../SourceSettingsModal'
-import MentionMenu from './components/MentionMenu'
+import MentionMenu from '../../../../../MentionMenu'
 import { useSectionAssistantModal } from './hooks/useSectionAssistantModal'
 import {
   Warning, Label, SectionName, SelectedText, Chips, Chip, FieldLabel, Revision, Divider,
@@ -59,13 +59,7 @@ const SectionAssistantModal = ({
     setInstruction,
     handleInstructionKeyDown,
     mentionOptions,
-    mentions,
-    mentionMatches,
-    isMentionMenuOpen,
-    activeMention,
-    setActiveMention,
-    pickMention,
-    toggleMention,
+    mention,
     result,
     sources,
     revisionView,
@@ -250,9 +244,9 @@ const SectionAssistantModal = ({
                     <ContextChip
                       key={`${option.type}-${option.sectionId ?? option.label}`}
                       type="button"
-                      $active={mentions.includes(option)}
+                      $active={mention.mentions.includes(option)}
                       disabled={isGenerating}
-                      onClick={() => toggleMention(option)}
+                      onClick={() => mention.toggle(option)}
                       title={`@${option.label} · ${option.kind}`}
                     >
                       @<span>{option.label}</span>
@@ -286,12 +280,12 @@ const SectionAssistantModal = ({
               ))}
             </Chips>
             <PromptBox>
-              {isMentionMenuOpen && (
+              {mention.isMenuOpen && (
                 <MentionMenu
-                  matches={mentionMatches}
-                  activeIndex={activeMention}
-                  onHover={setActiveMention}
-                  onPick={pickMention}
+                  matches={mention.matches}
+                  activeIndex={mention.activeIndex}
+                  onHover={mention.setActiveIndex}
+                  onPick={mention.pick}
                 />
               )}
               <Textarea

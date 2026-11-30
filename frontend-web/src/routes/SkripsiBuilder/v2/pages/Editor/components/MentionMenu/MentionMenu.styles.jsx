@@ -1,12 +1,14 @@
 import styled from 'styled-components'
 
-// Opens upward, because the prompt box sits at the bottom of the dialog and a
-// menu below it would be the part that gets clipped.
+// Below the box by default, above it when there is no room — see
+// useMentionMenu, which measures that and sets $placement.
 export const Menu = styled.div`
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(100% + 0.35rem);
+  ${({ $placement }) => ($placement === 'top'
+    ? 'bottom: calc(100% + 0.35rem);'
+    : 'top: calc(100% + 0.35rem);')}
   z-index: 5;
   max-height: 220px;
   overflow-y: auto;

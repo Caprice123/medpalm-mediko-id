@@ -36,7 +36,7 @@ class SkripsiChatV2Controller {
     // `context` is what the student ticked in the panel's context dialog — the
     // case, the reference list, specific sections. Absent means "nothing
     // attached".
-    const { message, modeType = 'research', context = null } = req.body
+    const { message, modeType = 'research', context = null, mentions = null } = req.body
 
     res.setHeader('Content-Type', 'text/event-stream')
     res.setHeader('Cache-Control', 'no-cache')
@@ -79,6 +79,7 @@ class SkripsiChatV2Controller {
         message,
         modeType,
         context,
+        mentions,
         streamAbortSignal: streamAbortController.signal,
         checkClientConnected: () => !clientDisconnected,
         onStream: (chunk, onSend) => {

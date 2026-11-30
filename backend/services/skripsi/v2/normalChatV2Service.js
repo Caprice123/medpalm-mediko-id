@@ -4,6 +4,7 @@ import { ValidationError } from '#errors/validationError'
 import { RouterUtils } from '#utils/aiUtils/routerUtils'
 import { GetConstantsService } from '#services/constant/getConstantsService'
 import { buildReportContext } from '#services/skripsi/v2/skripsiReportContextV2'
+import { resolveMentions } from '#services/skripsi/v2/skripsiMentionsV2'
 import { GetSkripsiChatSettingsV2Service } from '#services/skripsi/v2/chatSettingsV2Service'
 
 // The AI Chat tab's answer, in normal mode: the configured prompt, its own
@@ -54,7 +55,7 @@ const DEFAULT_PROMPT = [
 // V1's path. Everything here is additive: with no context selected it produces
 // exactly what that branch produced.
 export class NormalChatV2Service extends BaseService {
-  static async call({ tabId, setId, setUniqueId, userId, message, context }) {
+  static async call({ tabId, setId, setUniqueId, userId, message, context, mentions = null }) {
     const tab = await prisma.skripsi_tabs.findUnique({
       where: { id: tabId },
       include: {
@@ -88,7 +89,10 @@ export class NormalChatV2Service extends BaseService {
       throw new ValidationError(`Model ${modelName} tidak didukung`)
     }
 
-    const systemPrompt = await this.buildSystemPrompt({ basePrompt, setId, context })
+    // "@Kasus PBL" in the question means both "attach it" and "say it in
+    // words" — the same two jobs the draft modal's "@" does.
+    const resolved = await resolveMentions({ setId, instruction: message, mentions, context })
+    const systemPrompt = await this.buildSystemPrompt({ basePrompt, setId, context: resolved.selection })
 
     const contextMessages = parseInt(constants.skripsi_ai_researcher_context_messages || '20')
 
@@ -110,7 +114,7 @@ export class NormalChatV2Service extends BaseService {
       modelName,
       systemPrompt,
       history,
-      message,
+      resolved.instruction,
       buildSearchOptions(searchSettings),
     )
 

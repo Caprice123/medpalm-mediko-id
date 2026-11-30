@@ -804,7 +804,7 @@ export const finalizeMessage = (tabId, messageId, content, isComplete) => async 
   return response.data
 }
 
-export const sendMessage = (tabId, content, modeType) => async (dispatch, getState) => {
+export const sendMessage = (tabId, content, { modeType, mentions = [] } = {}) => async (dispatch, getState) => {
   const state = getState().skripsiV2
   const mode = modeType || state.modeByTab[tabId] || state.defaultMode
 
@@ -846,6 +846,10 @@ export const sendMessage = (tabId, content, modeType) => async (dispatch, getSta
       // Whatever the context bar has ticked for this tab. The server ignores
       // it for anything but a normal-mode chat message.
       context: selectChatContext({ skripsiV2: state }, tabId),
+      // What the student named with "@" in the question itself. Sent alongside
+      // the bar rather than instead of it: a mention wins, and with none the
+      // ticked boxes still decide, so the bar keeps working as it did.
+      mentions,
       dispatch,
       getState,
       optimisticUserId: optimisticUserMessage.id,

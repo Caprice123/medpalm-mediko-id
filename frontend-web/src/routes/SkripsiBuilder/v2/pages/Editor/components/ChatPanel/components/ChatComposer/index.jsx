@@ -1,5 +1,6 @@
 import { memo } from 'react'
 import { FaPaperPlane, FaStop } from 'react-icons/fa'
+import MentionMenu from '../../../MentionMenu'
 import { useChatComposer } from './hooks/useChatComposer'
 import {
   ChatInputArea,
@@ -9,7 +10,7 @@ import {
 } from './ChatComposer.styles'
 
 const ChatComposer = memo(({ onSend, onStop, isStreaming }) => {
-  const { value, canSend, handleChange, handleKeyDown, submit } = useChatComposer({
+  const { value, canSend, mention, handleChange, handleKeyDown, submit } = useChatComposer({
     onSend,
     isStreaming,
   })
@@ -17,11 +18,19 @@ const ChatComposer = memo(({ onSend, onStop, isStreaming }) => {
   return (
     <ChatInputArea>
       <ChatInputWrapper>
+        {mention.isMenuOpen && (
+          <MentionMenu
+            matches={mention.matches}
+            activeIndex={mention.activeIndex}
+            onHover={mention.setActiveIndex}
+            onPick={mention.pick}
+          />
+        )}
         <ChatInput
           value={value}
           onChange={handleChange}
           onKeyDown={handleKeyDown}
-          placeholder="Ketik pesan... (Enter untuk kirim, Shift+Enter untuk baris baru)"
+          placeholder="Ketik pesan... @ untuk menyebut bagian laporan, Enter untuk kirim"
           disabled={isStreaming}
         />
 

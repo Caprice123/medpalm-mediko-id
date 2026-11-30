@@ -1,14 +1,14 @@
-import { memo, useState } from 'react'
+import { memo } from 'react'
 import { useSelector } from 'react-redux'
 import { FaArrowLeft } from 'react-icons/fa'
 import { TbSitemap } from 'react-icons/tb'
 import Button from '@components/common/Button'
 import Textarea from '@components/common/Textarea'
-import ContextPicker from '../../../ContextPicker'
+import MentionMenu from '../../../MentionMenu'
 import DiagramEditor from './components/DiagramEditor'
 import { useDiagramDetail, QUICK_PROMPTS } from './hooks/useDiagramDetail'
 import {
-  Wrapper, BackRow, PromptCard, CardTitle, Hint, ContextToggle, ContextBox,
+  Wrapper, BackRow, PromptCard, CardTitle, Hint, PromptBox,
   QuickPrompts, QuickPrompt,
 } from './DiagramDetail.styles'
 
@@ -21,18 +21,13 @@ import {
 // list is for.
 const DiagramDetail = memo(({ tabId, diagram, onBack, onCreated }) => {
   const {
-    description, setDescription, applyQuickPrompt,
-    context, sections, hasCase, hasCitations, selectedSectionIds,
-    toggleContext, toggleSection,
+    description, setDescription, handleDescriptionKeyDown, applyQuickPrompt,
+    mention,
     canGenerate, handleGenerate,
     isFullscreen, toggleFullscreen,
   } = useDiagramDetail({ tabId, diagram, onCreated })
 
-  // Modal/disclosure visibility is the one piece of state that stays local.
-  const [showContext, setShowContext] = useState(false)
-
   const isGenerating = useSelector(state => state.skripsiV2.loading.isGeneratingDiagram)
-  const selectedCount = selectedSectionIds.length + (context.case ? 1 : 0) + (context.citations ? 1 : 0)
 
   return (
     <Wrapper>
@@ -58,38 +53,30 @@ const DiagramDetail = memo(({ tabId, diagram, onBack, onCreated }) => {
           ))}
         </QuickPrompts>
 
-        <Textarea
-          value={description}
-          onChange={setDescription}
-          placeholder="Flowchart patofisiologi gagal jantung kongestif, dari beban tekanan sampai edema paru"
-          rows={3}
-          disabled={isGenerating}
-        />
-
-        <ContextToggle type="button" onClick={() => setShowContext(prev => !prev)}>
-          {showContext ? 'Sembunyikan isi laporan' : 'Ambil dari isi laporan'}
-          {selectedCount > 0 && ` (${selectedCount} dipilih)`}
-        </ContextToggle>
-
-        {showContext && (
-          <ContextBox>
-            <Hint>
-              Yang dicentang dikirim bersama prompt, jadi diagramnya disusun dari
-              isi laporan ini — bukan dari pengetahuan umum model.
-            </Hint>
-
-            <ContextPicker
-              context={context}
-              sections={sections}
-              selectedSectionIds={selectedSectionIds}
-              hasCase={hasCase}
-              hasCitations={hasCitations}
-              disabled={isGenerating}
-              onToggle={toggleContext}
-              onToggleSection={toggleSection}
+        <PromptBox>
+          {mention.isMenuOpen && (
+            <MentionMenu
+              matches={mention.matches}
+              activeIndex={mention.activeIndex}
+              onHover={mention.setActiveIndex}
+              onPick={mention.pick}
             />
-          </ContextBox>
-        )}
+          )}
+          <Textarea
+            value={description}
+            onChange={setDescription}
+            onKeyDown={handleDescriptionKeyDown}
+            placeholder="Flowchart patofisiologi gagal jantung kongestif, dari beban tekanan sampai edema paru"
+            rows={3}
+            disabled={isGenerating}
+          />
+        </PromptBox>
+
+        <Hint>
+          Tulis <kbd>@</kbd> untuk menyebut kasus PBL, daftar referensi, atau bagian
+          laporan. Yang disebut ikut dikirim, jadi diagramnya disusun dari isi
+          laporan itu — bukan dari pengetahuan umum model.
+        </Hint>
 
         <div>
           <Button variant="primary" onClick={handleGenerate} disabled={!canGenerate || isGenerating}>

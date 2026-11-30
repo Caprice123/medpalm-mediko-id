@@ -51,3 +51,42 @@ describe('matchesMentionQuery', () => {
     expect(matchesMentionQuery('Kasus', 'referensi')).toBe(false)
   })
 })
+
+// The menu is open only while something still matches — that predicate lives in
+// useMentions, but what decides it is these two functions, so this is where the
+// behaviour the student sees is pinned down.
+describe('menu menutup sendiri', () => {
+  const options = ['Kasus PBL', 'Daftar referensi', '2.2 Tinjauan Pustaka']
+  const matchCount = (text) => {
+    const query = findMentionQuery(text)
+    return query === null ? 0 : options.filter(label => matchesMentionQuery(label, query)).length
+  }
+
+  it('terbuka penuh begitu "@" diketik', () => {
+    expect(matchCount('Ringkas @')).toBe(3)
+  })
+
+  it('menyaring sambil diketik', () => {
+    expect(matchCount('Ringkas @tinjauan')).toBe(1)
+  })
+
+  it('tetap terbuka walau judulnya mengandung spasi', () => {
+    expect(matchCount('Ringkas @2.2 Tinjauan')).toBe(1)
+  })
+
+  // Ini yang dulu bikin dropdown menggantung: "@xyz " tidak cocok apa pun,
+  // tapi query-nya masih ada, jadi menunya tidak pernah menutup.
+  it('menutup setelah kata yang tidak cocok', () => {
+    expect(matchCount('Ringkas @xyz')).toBe(0)
+    expect(matchCount('Ringkas @xyz ')).toBe(0)
+    expect(matchCount('Ringkas @xyz lalu jelaskan')).toBe(0)
+  })
+
+  it('terbuka lagi kalau dihapus balik ke yang cocok', () => {
+    expect(matchCount('Ringkas @kas')).toBe(1)
+  })
+
+  it('menutup di baris baru', () => {
+    expect(matchCount('Ringkas @kasus\nlalu')).toBe(0)
+  })
+})
