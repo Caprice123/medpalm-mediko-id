@@ -37,6 +37,10 @@ export const useSections = (currentSet) => {
   const savingSectionIds = useSelector(state => state.skripsiV2.savingSectionIds)
 
   const [dirtyIds, setDirtyIds] = useState([])
+  // Set when a save comes back an error, cleared by the next one that works.
+  // This is the only thing the student is told about autosave going wrong, so
+  // it outlives the toast and stays until it is actually fixed.
+  const [saveFailed, setSaveFailed] = useState(false)
 
   const draftsRef = useRef({})
   const dirtyRef = useRef([])
@@ -78,7 +82,10 @@ export const useSections = (currentSet) => {
 
     try {
       await dispatch(updateSetSection(sectionId, { content }))
+      setSaveFailed(false)
     } catch (error) {
+      setSaveFailed(true)
+
       // Put it back. Without this a failed save is silent in the worst way:
       // the editor still shows the paragraph, nothing is dirty any more, so
       // the sweep has nothing to retry and the leave guard waves the student
@@ -250,6 +257,7 @@ export const useSections = (currentSet) => {
     isSavingAny: Object.keys(savingSectionIds).length > 0,
     savingSectionIds,
     hasUnsavedChanges: dirtyIds.length > 0,
+    saveFailed,
     handleContentChange,
     save: saveAll,
     addSection,

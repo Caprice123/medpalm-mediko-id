@@ -2,6 +2,7 @@ import { memo } from 'react'
 import { FaArrowUp, FaArrowDown, FaTrash, FaLock } from 'react-icons/fa'
 import { TbSparkles } from 'react-icons/tb'
 import RichTextEditor from '@components/common/RichTextEditor'
+import Loading from '@components/common/Loading'
 import TextInput from '@components/common/TextInput'
 import SectionAssistantModal from './components/SectionAssistantModal'
 import SectionReferenceModal from './components/SectionReferenceModal'
@@ -9,7 +10,7 @@ import { useSectionCard } from './hooks/useSectionCard'
 import { sectionDomId } from '../../utils/sectionDomId'
 import {
   Card, Header, Title, TitleField, Actions, IconButton, SavingNote, LockNote,
-  GenerationNote,
+  GenerationNote, EditorArea,
 } from './SectionCard.styles'
 
 // One section of the report: its heading and its own editor.
@@ -163,21 +164,30 @@ const SectionCard = memo(({
         )}
       </Header>
 
-      <RichTextEditor
-        value={initialContent}
-        onChange={(html) => handleContentChange(section.id, html)}
-        disabled={isGenerating}
-        placeholder={isGenerating
-          ? 'Menunggu AI menulis bagian ini...'
-          : `Tulis ${section.title.toLowerCase()} di sini...`}
-        uploadFolder="skripsi-editor"
-        minHeight="180px"
-        onAiEdit={requestAiEdit}
-        resolveCitation={resolveCitation}
-        onPickReference={requestReference}
-        resolveReference={resolveReference}
-        onOpenReference={openReference}
-      />
+      <EditorArea>
+        <RichTextEditor
+          value={initialContent}
+          onChange={(html) => handleContentChange(section.id, html)}
+          disabled={isGenerating}
+          placeholder={isGenerating
+            ? 'Menunggu AI menulis bagian ini...'
+            : `Tulis ${section.title.toLowerCase()} di sini...`}
+          uploadFolder="skripsi-editor"
+          minHeight="180px"
+          onAiEdit={requestAiEdit}
+          resolveCitation={resolveCitation}
+          onPickReference={requestReference}
+          resolveReference={resolveReference}
+          onOpenReference={openReference}
+        />
+
+        {/* Only the section actually being written. The queued ones are
+            locked too, but covering all of them would fill the page with
+            spinners for a run that reaches one card at a time. */}
+        {generationStatus === 'writing' && (
+          <Loading overlay blur text="AI sedang menulis bagian ini..." />
+        )}
+      </EditorArea>
 
       <SectionReferenceModal
         isOpen={Boolean(referenceRequest)}

@@ -57,6 +57,17 @@ export const Wrapper = styled.div`
     }
 `
 
+// The two states the editor can open in instead of a document. Both are one
+// small block on an otherwise empty page, so they sit in the middle of it
+// rather than tucked under the top edge.
+export const CenteredState = styled.div`
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1rem;
+`
+
 export const Container = styled.div`
   margin: 0 auto;
   display: flex;
@@ -64,11 +75,20 @@ export const Container = styled.div`
   overflow: hidden;
   height: 100%;
 
+  /* Clipped sideways only, and with clip rather than hidden. An ancestor that
+     clips establishes a scroll container even when it never scrolls, and that
+     is what a sticky descendant measures itself against — which is why every
+     section's toolbar sat still on a phone while it stuck on a desktop.
+     Clipping one axis keeps a wide table from pushing the page sideways
+     without creating that container; hidden on one axis would not, since it
+     forces the other axis to scroll. */
   @media (max-width: 768px) {
     min-height: 100vh;
     max-width: 100%;
     height: initial;
     max-height: initial;
+    overflow-x: clip;
+    overflow-y: visible;
   }
 `
 
@@ -80,10 +100,13 @@ export const EditorArea = styled.div`
   display: flex;
   overflow: hidden;
 
+  /* The window is the one scrollport on a phone: this box has no bounded
+     height there, so an auto overflow gave it a scrollbar it could never use
+     while still capturing every sticky toolbar underneath it. */
   @media (max-width: 768px) {
     flex-direction: column;
-    overflow-y: auto;
-    overflow-x: hidden;
+    overflow-x: clip;
+    overflow-y: visible;
   }
 `
 

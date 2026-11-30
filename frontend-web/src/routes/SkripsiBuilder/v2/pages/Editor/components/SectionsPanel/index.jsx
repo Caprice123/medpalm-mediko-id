@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { FaSave, FaFileWord, FaQuoteRight, FaStop } from 'react-icons/fa'
+import { FaFileWord, FaQuoteRight, FaStop } from 'react-icons/fa'
 import { TbSparkles } from 'react-icons/tb'
 import Button from '@components/common/Button'
 import Loading from '@components/common/Loading'
@@ -8,6 +8,7 @@ import ConfirmationModal from '@components/common/ConfirmationModal'
 import SectionCard from './components/SectionCard'
 import TableOfContents from './components/TableOfContents'
 import AddSectionDivider from './components/AddSectionDivider'
+import SaveStatus from '../SaveStatus'
 import { useSectionsLayout } from './hooks/useSectionsLayout'
 import {
   Panel, PanelActions, Canvas, Layout, SheetColumn, Rail, Sheet, EmptyWrapper,
@@ -23,8 +24,8 @@ const SectionsPanel = ({
   isCreatingSection,
   isDeletingSection,
   savingSectionIds,
-  hasUnsavedChanges,
   isSaving,
+  saveFailed,
   generation,
   onContentChange,
   onSave,
@@ -71,13 +72,10 @@ const SectionsPanel = ({
           </Button>
         )}
 
-        <Button
-          variant="secondary"
-          onClick={onSave}
-          disabled={isLoadingSections || !hasUnsavedChanges || isSaving}
-        >
-          <FaSave /> {isSaving ? 'Menyimpan...' : 'Simpan'}
-        </Button>
+        {/* The same chip the top bar shows, because this row is what a phone
+            sees instead of that bar. */}
+        <SaveStatus isSaving={isSaving} hasFailed={saveFailed} onRetry={onSave} />
+
         <Button variant="secondary" onClick={onOpenCitations} disabled={isLoadingSections}>
           <FaQuoteRight /> Referensi
         </Button>
@@ -88,7 +86,7 @@ const SectionsPanel = ({
 
       <Canvas ref={canvasRef}>
         {isLoadingSections && sections.length === 0 ? (
-          <Loading text="Memuat bagian laporan..." />
+          <Loading text="Memuat bagian laporan..." minHeight="18rem" />
         ) : sections.length === 0 ? (
           <EmptyWrapper>
             <EmptyState

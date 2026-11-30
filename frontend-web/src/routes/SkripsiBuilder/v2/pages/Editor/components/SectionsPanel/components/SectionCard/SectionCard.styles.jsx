@@ -116,3 +116,10 @@ export const GenerationNote = styled.span`
     `
   }}
 `
+
+// Holds the overlay that covers this card while the AI is writing into it.
+// The editor stays mounted underneath: unmounting it would throw away the
+// undo history and the caret for a wait of a few seconds.
+export const EditorArea = styled.div`
+  position: relative;
+`

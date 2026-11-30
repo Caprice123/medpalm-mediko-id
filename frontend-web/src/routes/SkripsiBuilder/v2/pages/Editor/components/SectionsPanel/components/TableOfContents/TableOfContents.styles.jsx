@@ -2,7 +2,12 @@ import styled from 'styled-components'
 
 // The same card in both places. As a rail it fills the column beside the
 // sheet; too narrow for that and it becomes a drawer over the right edge of
-// the pane, opened from the button below.
+// the window, opened from the floating button below.
+//
+// The drawer is anchored to the viewport rather than to the document pane on
+// purpose: on a phone the pane has no height of its own, so a pane-anchored
+// drawer was as tall as the whole report and its launcher ended up past the
+// last section.
 //
 // It used to be a strip pinned to the top of the pane instead, which put it in
 // the one place every section's editor toolbar also parks itself — two sticky
@@ -20,24 +25,28 @@ export const Outline = styled.div`
     border-radius: 12px;
     box-shadow: 0 1px 2px rgba(11, 20, 25, 0.04);
   ` : `
-    position: absolute;
+    position: fixed;
     top: 0;
     right: 0;
     bottom: 0;
-    z-index: 6;
-    width: min(300px, 85%);
+    z-index: 60;
+    width: min(320px, 85vw);
     border-radius: 12px 0 0 12px;
     box-shadow: -8px 0 24px rgba(11, 20, 25, 0.12);
   `)}
 `
 
-// Parked in the pane's bottom-right corner: reachable from anywhere in a long
-// report without standing where the toolbar needs to be.
+// Floating in the viewport's bottom-right corner, not the pane's.
+//
+// Anchored to the pane it sank to the foot of the document on a phone: the
+// mobile layout lets the page grow instead of giving the pane a height, so
+// `bottom` resolved against the whole scrolling content and the launcher sat
+// below the last section, where nobody scrolls to find it.
 export const Launcher = styled.button`
-  position: absolute;
+  position: fixed;
   right: 1rem;
   bottom: 1rem;
-  z-index: 5;
+  z-index: 50;
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -64,9 +73,9 @@ export const Launcher = styled.button`
 // besides the header — the document underneath is not meant to be typed in
 // while it is open.
 export const Backdrop = styled.div`
-  position: absolute;
+  position: fixed;
   inset: 0;
-  z-index: 5;
+  z-index: 59;
   background: rgba(11, 20, 25, 0.25);
 `
 

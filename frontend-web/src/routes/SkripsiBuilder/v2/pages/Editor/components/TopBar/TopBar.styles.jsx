@@ -1,10 +1,16 @@
 import styled from 'styled-components'
 
+// Wraps rather than compresses. Between the phone breakpoint and a wide
+// window there is a band where "Kembali", the title and four controls all
+// want one row and none of them fit: without the wrap the title is squeezed
+// onto two lines and clipped mid-word while the buttons lose their padding.
 export const TopBar = styled.div`
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-gray-200);
   padding: 16px 24px;
   display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
   justify-content: space-between;
   align-items: center;
 
@@ -13,20 +19,32 @@ export const TopBar = styled.div`
   }
 `
 
+// `min-width` is what decides when the actions drop to their own row: the
+// title shortens to this and then stops, instead of collapsing to nothing and
+// leaving a row of half-crushed buttons.
 export const SetTitleWrapper = styled.div`
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 1;
+  flex: 1 1 14rem;
+  min-width: 0;
   justify-content: center;
 `
 
+// One line, cut with an ellipsis. A PBL title is a whole scenario name and
+// wraps to two or three lines given the chance, which is what was pushing the
+// bar out of shape; the full text stays reachable through the `title`
+// attribute the component sets.
 export const SetTitle = styled.h2`
   font-size: 18px;
   font-weight: 600;
   color: var(--color-gray-800);
   margin: 0;
   text-align: center;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 
   @media (max-width: 768px) {
     font-size: 1rem;
@@ -65,15 +83,11 @@ export const SetTitleInput = styled.input`
 export const TopActions = styled.div`
   display: flex;
   gap: 12px;
+  flex-shrink: 0;
+  /* Keeps the group on the right once the bar has wrapped it onto its own row. */
+  margin-left: auto;
 
   @media (max-width: 768px) {
     display: none;
   }
-`
-
-// Narrow on purpose: a full-width react-select beside the action buttons would
-// push Export Word onto its own row.
-export const StylePicker = styled.div`
-  flex: 0 0 9.5rem;
-  min-width: 8rem;
 `
