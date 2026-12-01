@@ -81,7 +81,7 @@ function RegisterModal({ webinar, onClose, onSuccess }) {
       <FormSection>
         <Label>Upload Bukti (bisa lebih dari satu) *</Label>
         <HelpText>
-          Upload bukti pembayaran, KTM, atau dokumen lain yang diperlukan untuk mendaftar.
+          Upload bukti pendaftaran yang diperlukan untuk mendaftar.
         </HelpText>
 
         <UploadArea

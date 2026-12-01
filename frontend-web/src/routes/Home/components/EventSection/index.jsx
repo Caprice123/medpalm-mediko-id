@@ -22,7 +22,6 @@ import {
   KindBadge,
   FreeBadge,
   DateBadge,
-  Thumbnail,
   CardTitle,
   CardDescription,
   CardLink,
@@ -81,8 +80,6 @@ function EventSection() {
                       <FreeBadge>{item.status}</FreeBadge>
                       <DateBadge>{item.date}</DateBadge>
                     </BadgeRow>
-                    <Thumbnail aria-hidden="true" />
-
                     <CardTitle>{item.title}</CardTitle>
                     <CardDescription>{item.description}</CardDescription>
 

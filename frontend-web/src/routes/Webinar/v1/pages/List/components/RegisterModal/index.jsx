@@ -39,7 +39,7 @@ function RegisterModal({ webinar, onClose, onSuccess }) {
     >
       <Label>Upload Bukti Pendaftaran *</Label>
       <HelpText>
-        Upload bukti pembayaran, KTM, atau dokumen lain yang diperlukan. Maks. 3 file (gambar atau PDF).
+        Upload bukti pendaftaran yang diperlukan. Maks. 3 file (gambar atau PDF).
       </HelpText>
       {canAddMore && (
         <FileUpload

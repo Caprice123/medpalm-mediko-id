@@ -35,6 +35,10 @@ function WebinarGrid({ onDetail, onRegister, onLoadMore }) {
 
   if (isFirstLoad) return <WebinarSkeletonGrid count={6} />
 
+  // The billboard is already showing the only match — an empty state under it
+  // would claim there are none.
+  if (rows.length === 0 && webinars.length > 0) return null
+
   if (rows.length === 0) {
     const copy = EMPTY_COPY[filter.registrationStatus] ?? EMPTY_COPY.all
     return (

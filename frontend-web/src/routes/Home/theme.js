@@ -61,7 +61,6 @@ export const colors = {
   freeBadgeBackground: palette.brandGreenDark,
   dateBadgeBackground: '#ededed',
   dateBadgeText: '#717171',
-  imagePlaceholder: '#eceef2',
   statDivider: '#cfdffa',
   statLabel: '#8a938f',
   statusBadgeBackground: palette.warningTintStrong,

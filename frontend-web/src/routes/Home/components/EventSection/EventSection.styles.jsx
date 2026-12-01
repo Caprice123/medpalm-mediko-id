@@ -150,7 +150,6 @@ export const BadgeRow = styled.div`
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  padding-right: 92px;
 `
 
 export const FreeBadge = styled.span`
@@ -187,16 +186,6 @@ export const DateBadge = styled.span`
   font-size: 10px;
   letter-spacing: 0.16px;
   white-space: nowrap;
-`
-
-export const Thumbnail = styled.div`
-  position: absolute;
-  right: 19px;
-  top: 17.4px;
-  width: 80.3px;
-  height: 61px;
-  border-radius: 7.74px;
-  background: ${colors.imagePlaceholder};
 `
 
 export const CardTitle = styled.h3`

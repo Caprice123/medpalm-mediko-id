@@ -48,7 +48,7 @@ function RegisterModal({ webinar, onClose, onSuccess }) {
 
       <FieldLabel>Bukti pendaftaran</FieldLabel>
       <HelpText>
-        Unggah bukti pembayaran, KTM, atau dokumen lain yang diminta penyelenggara.
+        Unggah bukti pendaftaran yang diminta penyelenggara.
         Maksimal {MAX_EVIDENCE} file berupa gambar atau PDF, masing-masing di bawah 10 MB.
       </HelpText>
 
