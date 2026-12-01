@@ -26,18 +26,14 @@ const EMPTY_COPY = {
 }
 
 function WebinarGrid({ onDetail, onRegister, onLoadMore }) {
-  const { webinars, featured, filter, pagination, loading } = useSelector(state => state.webinarV2)
+  const { webinars, filter, pagination, loading } = useSelector(state => state.webinarV2)
 
-  // The billboard already carries the nearest open webinar; showing it again as
-  // the first card would read as a duplicate.
-  const rows = webinars.filter(w => w.uniqueId !== featured?.uniqueId)
+  // The billboard's webinar stays in the list too: the list is the answer to the
+  // filter above it, so dropping a match from it reads as "there are none".
+  const rows = webinars
   const isFirstLoad = loading.isFetchingWebinars && webinars.length === 0
 
   if (isFirstLoad) return <WebinarSkeletonGrid count={6} />
-
-  // The billboard is already showing the only match — an empty state under it
-  // would claim there are none.
-  if (rows.length === 0 && webinars.length > 0) return null
 
   if (rows.length === 0) {
     const copy = EMPTY_COPY[filter.registrationStatus] ?? EMPTY_COPY.all
@@ -55,7 +51,7 @@ function WebinarGrid({ onDetail, onRegister, onLoadMore }) {
   return (
     <>
       <SectionHead>
-        <h2>{featured ? 'Webinar lainnya' : 'Jadwal webinar'}</h2>
+        <h2>Jadwal webinar</h2>
         <p>{rows.length} ditampilkan</p>
       </SectionHead>
 
