@@ -3,6 +3,7 @@ import { useSelector } from 'react-redux'
 import Modal from '@components/common/Modal'
 import Button from '@components/common/Button'
 import Textarea from '@components/common/Textarea'
+import RichTextEditor from '@components/common/RichTextEditor'
 import TextInput from '@components/common/TextInput'
 import FileUpload from '@components/common/FileUpload'
 import Loading from '@components/common/Loading'
@@ -139,21 +140,23 @@ function QuestionFormModal({ nodeId, question, onClose, onSuccess, onSave, isSav
 
           <FormSection>
             <Label>Penjelasan Singkat (Opsional)</Label>
-            <Textarea
+            <RichTextEditor
               value={form.explanationShort}
-              onChange={e => set('explanationShort', e.target.value)}
+              onChange={html => set('explanationShort', html)}
               placeholder="Ringkasan singkat yang tampil langsung setelah jawaban dipilih"
-              rows={2}
+              minHeight="5rem"
+              uploadFolder="mcq-v2"
             />
           </FormSection>
 
           <FormSection>
             <Label>Penjelasan Panjang (Opsional)</Label>
-            <Textarea
+            <RichTextEditor
               value={form.explanationLong}
-              onChange={e => set('explanationLong', e.target.value)}
+              onChange={html => set('explanationLong', html)}
               placeholder="Penjelasan detail, ditampilkan saat pengguna klik 'Lihat Penjelasan Panjang'"
-              rows={4}
+              minHeight="8rem"
+              uploadFolder="mcq-v2"
             />
           </FormSection>
 

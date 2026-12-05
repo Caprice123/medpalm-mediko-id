@@ -5,6 +5,7 @@ import emailService from '#services/email/emailService'
 import prisma from '#client'
 import attachmentService from '#services/attachment/attachmentService'
 import idriveService from '#services/idrive.service'
+import { htmlToBlocks, blobIdFromSrc } from '#utils/htmlToBlocks'
 
 const OPTION_LABELS = ['A', 'B', 'C', 'D', 'E']
 
@@ -17,6 +18,33 @@ async function fetchImageBuffer(questionId, name) {
     console.warn(`[email] Failed to fetch image "${name}" for question ${questionId}:`, e.message)
     return null
   }
+}
+
+async function fetchBlobBuffer(blobId) {
+  try {
+    const blob = await prisma.blobs.findUnique({ where: { id: blobId }, select: { key: true, provider: true } })
+    if (!blob || blob.provider !== 'idrive') return null
+    return await idriveService.downloadFileAsBuffer(blob.key)
+  } catch (e) {
+    console.warn(`[email] Failed to fetch blob ${blobId}:`, e.message)
+    return null
+  }
+}
+
+// The explanation editor is rich text, but the answer-key PDF is Helvetica-only
+// pdfkit. Flatten the HTML here, where downloading an image is still allowed to
+// be async, and hand the PDF plain lines and buffers. An image that cannot be
+// fetched is dropped rather than failing the whole answer key.
+async function buildExplanationBlocks(html) {
+  const blocks = htmlToBlocks(html)
+  const resolved = await Promise.all(blocks.map(async (b) => {
+    if (b.kind !== 'image') return b
+    const blobId = blobIdFromSrc(b.src)
+    if (!blobId) return null
+    const buffer = await fetchBlobBuffer(blobId)
+    return buffer ? { kind: 'image', buffer } : null
+  }))
+  return resolved.filter(Boolean)
 }
 
 async function buildChallengeAnswerKeyPayload({ sessionId }) {
@@ -59,7 +87,7 @@ async function buildChallengeAnswerKeyPayload({ sessionId }) {
           : 'Tidak dijawab',
         correctOption: `${OPTION_LABELS[q.correct_option_index] ?? q.correct_option_index}. ${options[q.correct_option_index] ?? ''}`,
         isCorrect: a.is_correct,
-        explanation: q.explanation || null,
+        explanationBlocks: await buildExplanationBlocks(q.explanation),
         references: Array.isArray(q.references) ? q.references : [],
         questionImageBuffer,
         optionImageBuffers,

@@ -196,6 +196,7 @@ export default function McqSession({ onClose }) {
               key={question.id}
               explanationShort={question.explanationShort}
               explanationLong={question.explanationLong}
+              renderHtml
               references={question.references}
               linkedSummaryNotes={question.linkedSummaryNotes}
             />

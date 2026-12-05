@@ -19,6 +19,8 @@ import Button from '@components/common/Button'
 import Modal from '@components/common/Modal'
 import TextInput from '@components/common/TextInput'
 import Textarea from '@components/common/Textarea'
+import RichTextEditor from '@components/common/RichTextEditor'
+import { isRichTextEmpty, normalizeRichText } from '@utils/richTextUtils'
 import Dropdown from '@components/common/Dropdown'
 import FileUpload from '@components/common/FileUpload'
 import Loading from '@components/common/Loading'
@@ -37,6 +39,16 @@ import {
 
 const OPTION_LABELS = ['A', 'B', 'C', 'D', 'E']
 
+// MCQ pembahasan is rich text now, but questions written before that change are
+// still plain text: wrap those so their blank lines survive as paragraphs
+// instead of collapsing into one run.
+const toRichText = (text) => {
+  if (isRichTextEmpty(text)) return null
+  if (/<[a-z!/]/i.test(text)) return String(text).trim()
+  const escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  return escaped.split(/\n{2,}/).map(p => `<p>${p.trim().replace(/\n/g, '<br>')}</p>`).join('')
+}
+
 const QUESTION_TYPE_OPTIONS = [
   { label: 'Regular', value: false },
   { label: '⭐ Spesial (poin × 2)', value: true },
@@ -54,6 +66,7 @@ const defaultQuestionForm = {
   ],
   correctOptionIndex: 0,
   isSpecial: false,
+  explanation: '',
   references: [],
 }
 
@@ -158,6 +171,7 @@ function SoalTab({ challenge }) {
       })),
       correctOptionIndex: q.correctOptionIndex,
       isSpecial: q.isSpecial || false,
+      explanation: q.explanation || '',
       references: Array.isArray(q.references) ? q.references.map(r => ({ label: r.label || '', url: r.url || '' })) : [],
     })
     setModal({ open: true, mode: 'edit', target: q })
@@ -176,6 +190,7 @@ function SoalTab({ challenge }) {
       })),
       correctOptionIndex: d.correctOptionIndex,
       isSpecial: d.isSpecial || false,
+      explanation: d.explanation || '',
       references: (d.references || []).map(r => ({ label: r.label || '', url: r.url || '' })),
     })
     setModal({ open: true, mode: 'pending', target: idx })
@@ -258,12 +273,12 @@ function SoalTab({ challenge }) {
       order: modal.mode === 'create' ? orderedQuestions.length : undefined,
       questionImageBlobId: form.questionImageBlobId || null,
       optionImageBlobIds: form.options.map(o => o.imageBlobId || null),
+      explanation: normalizeRichText(form.explanation),
       references: form.references
         .filter(r => r.label.trim() || r.url.trim())
         .map(r => ({ label: r.label.trim(), url: r.url.trim() || undefined })),
     }
     if (modal.mode === 'pending') {
-      // explanation tidak ada field-nya di modal ini — pertahankan yang ikut ter-clone
       setPending(prev => prev.map((d, i) => i === modal.target ? {
         ...d,
         question: payload.question,
@@ -273,6 +288,7 @@ function SoalTab({ challenge }) {
         questionImageBlobId: payload.questionImageBlobId,
         questionImagePreviewUrl: form.questionImagePreviewUrl || null,
         optionImageBlobIds: payload.optionImageBlobIds,
+        explanation: payload.explanation,
         references: payload.references,
       } : d))
       setModal({ open: false, mode: 'create', target: null })
@@ -405,7 +421,7 @@ function SoalTab({ challenge }) {
         }
 
         const options = (q.options || []).map(o => (typeof o === 'string' ? o : o?.text ?? ''))
-        if (options.length < 2 || q.correct_answer == null || q.correct_answer < 0 || q.correct_answer >= options.length) {
+        if (options.length < 2 || q.correctIndex == null || q.correctIndex < 0 || q.correctIndex >= options.length) {
           errors.push(`Soal ${i + 1}: opsi / jawaban benar tidak valid`)
           continue
         }
@@ -413,8 +429,8 @@ function SoalTab({ challenge }) {
         drafts.push({
           question: q.question || null,
           options,
-          correctOptionIndex: q.correct_answer,
-          explanation: q.explanation_long || q.explanation_short || q.explanation || null,
+          correctOptionIndex: q.correctIndex,
+          explanation: toRichText(q.explanationLong || q.explanationShort),
           references: Array.isArray(q.references) ? q.references : [],
           // blob gambar MCQ dipakai apa adanya — attachment polymorphic, tanpa upload ulang
           questionImageBlobId: q.imageBlobId || null,
@@ -706,6 +722,17 @@ function SoalTab({ challenge }) {
                 + Tambah Opsi
               </AddOptionButton>
             </OptionsList>
+          </FormGroup>
+
+          <FormGroup style={{ marginTop: '1rem' }}>
+            <Label>Pembahasan (Opsional)</Label>
+            <RichTextEditor
+              value={form.explanation}
+              onChange={html => setForm(prev => ({ ...prev, explanation: html }))}
+              placeholder="Penjelasan jawaban yang benar"
+              uploadFolder="challenge-explanations"
+              minHeight="160px"
+            />
           </FormGroup>
 
           <FormGroup style={{ marginTop: '1rem' }}>

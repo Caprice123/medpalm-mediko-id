@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { addNodeQuestion, updateNodeQuestion, fetchNodeQuestionDetail } from '@store/nodeQuestions'
 import { upload } from '@store/common/action'
+import { normalizeRichText } from '@utils/richTextUtils'
 
 const emptyForm = () => ({
   question: '',
@@ -101,8 +102,8 @@ export function useQuestionFormModal({ nodeId, question, onSuccess, onSave, isSa
       question: form.question,
       options: form.options,
       correctIndex: form.correctIndex,
-      explanationShort: form.explanationShort.trim(),
-      explanationLong: form.explanationLong.trim(),
+      explanationShort: normalizeRichText(form.explanationShort),
+      explanationLong: normalizeRichText(form.explanationLong),
       blobId: form.blobId,
       references: form.references
         .filter(r => r.label.trim() || r.url.trim())

@@ -45,16 +45,56 @@ function normalizeReferences(references) {
     .filter(Boolean)
 }
 
+const EXP_IMG_MAX_H = 180
+const EXP_IMG_GAP_TOP = 8
+const EXP_IMG_GAP_BOTTOM = 12
+const EXP_GAP_TOP = 6          // above "Pembahasan:"
+const EXP_GAP_BOTTOM = 12      // below the last line, before "Referensi:"
+
+// The explanation arrives pre-flattened into text lines and image buffers (the
+// editor is rich text, pdfkit is not). A caller still passing a plain
+// `explanation` string — or a row written before the editor changed — collapses
+// to one text block.
+function explanationBlocks(q) {
+  if (Array.isArray(q.explanationBlocks)) return q.explanationBlocks
+  return q.explanation ? [{ kind: 'text', text: q.explanation }] : []
+}
+
+// How tall `doc.image(..., { fit })` will actually draw this buffer. Reserving a
+// flat maximum instead would leave a hole under every wide, short image.
+function explanationImageHeight(doc, buffer) {
+  try {
+    const img = doc.openImage(buffer)
+    const scale = Math.min((CW - 20) / img.width, EXP_IMG_MAX_H / img.height)
+    return img.height * scale
+  } catch {
+    return 0
+  }
+}
+
+// Must stay in step with the explanation render loop; the measure pass adds its
+// own slack on top so a drift costs whitespace, not a clipped card.
+function blockHeight(doc, b) {
+  if (b.kind === 'image') {
+    const h = explanationImageHeight(doc, b.buffer)
+    return h ? EXP_IMG_GAP_TOP + h + EXP_IMG_GAP_BOTTOM : 0
+  }
+  const text = t(b.text)
+  if (!text) return 0
+  return doc.heightOfString(text, { width: CW - 20 }) + 4
+}
+
 function measureCardHeight(doc, q) {
   const qTextW = CW - 88
 
   doc.font('Helvetica-Bold').fontSize(12)
   const qTextH = doc.heightOfString(`${q.num}. ${t(q.questionText) || '(tanpa teks)'}`, { width: qTextW })
 
+  const expBlocks = explanationBlocks(q)
   let expH = 0
-  if (q.explanation) {
+  if (expBlocks.length) {
     doc.font('Helvetica').fontSize(10)
-    expH = 14 + doc.heightOfString(t(q.explanation), { width: CW - 36 }) + 16
+    expH = EXP_GAP_TOP + 14 + expBlocks.reduce((sum, b) => sum + blockHeight(doc, b), 0) + EXP_GAP_BOTTOM + 4
   }
 
   const refs = normalizeReferences(q.references)
@@ -231,18 +271,32 @@ export function generateChallengeAnswerKeyPdf({ userName, challengeTitle, score,
       }
 
       // Explanation box
-      if (q.explanation) {
-        const expText = t(q.explanation)
-        doc.font('Helvetica').fontSize(10)
-        const expH = doc.heightOfString(expText, { width: CW - 36 })
-        // Left accent bar
-        doc.rect(MARGIN + 10, cy, 3, expH + 22).fill(C.primary)
+      const expBlocks = explanationBlocks(q)
+      if (expBlocks.length) {
+        cy += EXP_GAP_TOP
+        // Everything in a card shares one left edge at +10 — question, answers, images.
         doc.font('Helvetica-Bold').fontSize(10).fillColor(C.primary)
-          .text('Pembahasan:', MARGIN + 18, cy)
+          .text('Pembahasan:', MARGIN + 10, cy)
         cy += 14
-        doc.font('Helvetica').fontSize(10).fillColor(C.text)
-          .text(expText, MARGIN + 18, cy, { width: CW - 36 })
-        cy += expH + 8
+        for (const b of expBlocks) {
+          if (b.kind === 'image') {
+            const imgH = explanationImageHeight(doc, b.buffer)
+            if (!imgH) {
+              console.warn(`[PDF] Skipping unreadable explanation image for Q${q.num}`)
+              continue
+            }
+            cy += EXP_IMG_GAP_TOP
+            doc.image(b.buffer, MARGIN + 10, cy, { fit: [CW - 20, EXP_IMG_MAX_H] })
+            cy += imgH + EXP_IMG_GAP_BOTTOM
+            continue
+          }
+          const text = t(b.text)
+          if (!text) continue
+          doc.font('Helvetica').fontSize(10).fillColor(C.text)
+            .text(text, MARGIN + 10, cy, { width: CW - 20 })
+          cy += doc.heightOfString(text, { width: CW - 20 }) + 4
+        }
+        cy += EXP_GAP_BOTTOM
       }
 
       // References list
